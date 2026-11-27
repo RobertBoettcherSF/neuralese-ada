@@ -5,7 +5,7 @@ th,td{border:1px solid #ccc;padding:.3rem .4rem;vertical-align:top}th{background
 code{background:#f5f5f5;padding:0 .2rem;border-radius:3px;font-size:.9em}a{color:#0645ad}
 .stamp{font:12px ui-monospace,monospace;color:#666;margin-top:2rem;border-top:1px solid #ddd;padding-top:.5rem}
 @media (prefers-color-scheme:dark){body{background:#111;color:#ddd}th{background:#222}code{background:#222}a{color:#8ab4f8}}</style></head><body><h1>neuralese-ada — design</h1>
-<p>Draft 0.3, 2026-11-27. Written by an AI assistant (Grok Bot) for Robert Boettcher; not Robert's own wording. Paper summaries are paraphrases, not quotations. Items 1 and 2 have Robert's Go (2026-11-27); each later item waits for its own Go (D-010).</p>
+<p>Draft 0.4, 2026-11-27. Written by an AI assistant (Grok Bot) for Robert Boettcher; not Robert's own wording. Paper summaries are paraphrases, not quotations. Items 1–3 have Robert's Go (2026-11-27); each later item waits for its own Go (D-010).</p>
 <h2>1. Purpose and audience</h2>
 <p>"Neuralese" is the dense vector language models use when they reason or talk without words: agent messages, continuous thoughts fed back as inputs, hidden states shared between models. It is rich but hard to check, translate or monitor.</p>
 <p>neuralese-ada gives <strong>human and machine-born coders</strong> small, exact tools for handling such vectors: import them from real model dumps, measure them, quantise them to symbols and back, serialise them, translate them, probe them, and audit latent reasoning loops. Every tool is Plain Ada with contracts (D-014, D-001), so SPARK can later prove it without a refactor (D-008). Results are deterministic and bit-identical on every machine.</p>
@@ -116,25 +116,11 @@ code{background:#f5f5f5;padding:0 .2rem;border-radius:3px;font-size:.9em}a{color
 <td>B</td>
 </tr>
 <tr>
-<td><a href="https://arxiv.org/abs/2006.02419">2006.02419</a></td>
-<td>Emergent communication survey (Lazaridou, Baroni)</td>
-<td>2020</td>
-<td>Game metrics vocabulary</td>
-<td>C</td>
-</tr>
-<tr>
 <td><a href="https://arxiv.org/abs/2511.20639">2511.20639</a></td>
 <td>LatentMAS: latent collaboration (Zou)</td>
 <td>2025</td>
 <td>Agents share hidden states instead of text: <code>Messages</code> headers carry model id, layer, dim</td>
 <td>B</td>
-</tr>
-<tr>
-<td><a href="https://arxiv.org/abs/2510.20733">2510.20733</a></td>
-<td>Thought communication (Zheng)</td>
-<td>2025</td>
-<td>Shared vs private latent thoughts between agents: <code>Messages</code> tags, <code>Probe</code></td>
-<td>C</td>
 </tr>
 <tr>
 <td><a href="https://arxiv.org/abs/1610.01644">1610.01644</a></td>
@@ -147,7 +133,7 @@ code{background:#f5f5f5;padding:0 .2rem;border-radius:3px;font-size:.9em}a{color
 <td><a href="https://arxiv.org/abs/2303.08112">2303.08112</a></td>
 <td>Tuned Lens (Belrose)</td>
 <td>2023</td>
-<td>Project a hidden state to top-k vocabulary ids, with an optional affine translator: <code>Lens</code></td>
+<td>Hidden state to top-k vocabulary ids, optional affine translator: <code>Lens</code></td>
 <td>A</td>
 </tr>
 <tr>
@@ -156,20 +142,6 @@ code{background:#f5f5f5;padding:0 .2rem;border-radius:3px;font-size:.9em}a{color
 <td>2023</td>
 <td>Encode a vector into sparse features (ReLU of an affine map, top-k): <code>Probe.SAE</code></td>
 <td>B</td>
-</tr>
-<tr>
-<td><a href="https://arxiv.org/abs/2311.01460">2311.01460</a></td>
-<td>Implicit CoT via distillation (Deng)</td>
-<td>2023</td>
-<td>Reasoning moved into hidden states: <code>Loop</code> audit data</td>
-<td>C</td>
-</tr>
-<tr>
-<td><a href="https://arxiv.org/abs/2405.14838">2405.14838</a></td>
-<td>Internalising CoT step by step (Deng)</td>
-<td>2024</td>
-<td>Same, step by step</td>
-<td>C</td>
 </tr>
 <tr>
 <td><a href="https://arxiv.org/abs/2404.15758">2404.15758</a></td>
@@ -182,7 +154,7 @@ code{background:#f5f5f5;padding:0 .2rem;border-radius:3px;font-size:.9em}a{color
 <td><a href="https://arxiv.org/abs/2604.04902">2604.04902</a></td>
 <td>Are latent reasoning models easily interpretable? (Dilgren)</td>
 <td>2026</td>
-<td>Latent steps often decode to the expected trace via vocabulary projection: <code>Lens</code> + <code>Monitor</code></td>
+<td>Latent steps often decode to the expected trace: <code>Lens</code> + <code>Monitor</code></td>
 <td>A</td>
 </tr>
 <tr>
@@ -198,13 +170,6 @@ code{background:#f5f5f5;padding:0 .2rem;border-radius:3px;font-size:.9em}a{color
 <td>2025</td>
 <td>Monitoring is fragile once reasoning leaves text: why <code>Monitor</code> exists</td>
 <td>B</td>
-</tr>
-<tr>
-<td><a href="https://arxiv.org/abs/2505.16782">2505.16782</a></td>
-<td>Survey: latent chain-of-thought (Chen)</td>
-<td>2025</td>
-<td>Naming in our docs</td>
-<td>C</td>
 </tr>
 <tr>
 <td><a href="https://arxiv.org/abs/2507.06203">2507.06203</a></td>
@@ -241,9 +206,9 @@ code{background:#f5f5f5;padding:0 .2rem;border-radius:3px;font-size:.9em}a{color
 <td>2505.15778, 1605.07736</td>
 </tr>
 <tr>
-<td><code>Codebook</code></td>
-<td>VQ <code>Encode</code>/<code>Decode</code> (one shared codebook exponent); <code>FSQ</code> per-dimension levels; <code>Fidelity</code></td>
-<td><code>Encode</code> result no farther than every code (<code>for all</code>, exact compare); ties to lowest index; <code>Encode (Decode (S)) = S</code> for distinct codes</td>
+<td><code>Codebook</code>, <code>FSQ</code>, <code>KMeans</code></td>
+<td>VQ nearest code (one shared codebook exponent), decode, usage; FSQ per-dimension levels on [−R, R]; seeded k-means; <code>.nlcb</code>/<code>.nlsy</code> files</td>
+<td><code>Nearest</code>: no code closer (<code>for all</code>, exact compare), ties to lowest index; FSQ: nearest level by exact boundary compare, ties to even, out-of-range snaps (counted) or <code>Saturated</code> with <code>--strict</code>; means round half-even</td>
 <td>1711.00937, 2309.15505</td>
 </tr>
 <tr>
@@ -290,7 +255,7 @@ code{background:#f5f5f5;padding:0 .2rem;border-radius:3px;font-size:.9em}a{color
 </tr>
 <tr>
 <td><code>Rng</code></td>
-<td>Integer PRNG, state passed in</td>
+<td>SplitMix64, state passed in</td>
 <td>No globals</td>
 <td>—</td>
 </tr>
@@ -300,16 +265,17 @@ code{background:#f5f5f5;padding:0 .2rem;border-radius:3px;font-size:.9em}a{color
 <p>Real hidden sizes run from 768 to 8192 and beyond, so sizes are <strong>run-time values with large proven bounds</strong>. Small sizes are test presets only. Rare huge activations must not make import fail (Robert, 2026-11-27).</p>
 <p><strong>Numbers: block floating point, one exponent per vector.</strong></p>
 <ul>
-<li>A vector is a mantissa array plus one exponent <code>E</code>. Element <em>i</em> means <code>M(i) × 2^(E − 16)</code>: a Q16.16 mantissa shifted by <code>E</code>. Mantissas are 32-bit integers ranged ±2³⁰; <code>E</code> is ranged −160 .. 160. That covers every finite bf16, f16 and f32 value, from tiny to about 3.4 × 10³⁸. Plain integers, not Ada <code>delta</code> types (PRACTICES, SPARK proofs).</li>
-<li><strong>Import</strong> picks, per vector, the smallest <code>E</code> that keeps every mantissa within ±2³⁰, so the largest element uses the top bits (about 30 bits of precision relative to the largest element). bf16, f16, f32 and f64 are decoded from their bits with integer arithmetic only, rounding half to even, so results are deterministic. NaN and Inf are errors naming the element. The report counts elements that lost low bits (<code>rounded</code>) and those that became 0 (<code>flushed</code>); nothing is hidden. bf16 <code>.npy</code> files stored as <code>&lt;u2</code> or <code>|V2</code> need <code>--dtype bf16</code>. An option fixes one exponent for a whole file (codebooks, datasets); a value that does not fit is then an error naming the element.</li>
+<li>A vector is a mantissa array plus one exponent <code>E</code>. Element <em>i</em> means <code>M(i) × 2^(E − 16)</code>: a Q16.16 mantissa shifted by <code>E</code>. Mantissas are 32-bit integers ranged ±2³⁰; <code>E</code> is ranged −160 .. 160. That covers every finite bf16, f16 and f32 value. Plain integers, not <code>delta</code> types.</li>
+<li><strong>Import</strong> picks, per vector, the smallest <code>E</code> that keeps every mantissa within ±2³⁰, so the largest element uses the top bits (about 30 bits of precision relative to the largest element). bf16, f16, f32 and f64 are decoded from their bits with integer arithmetic only, rounding half to even, so results are deterministic. NaN and Inf are errors naming the element. The report counts values that lost low bits (<code>rounded</code>) or became 0 (<code>flushed</code>). bf16 <code>.npy</code> files stored as <code>&lt;u2</code> or <code>|V2</code> need <code>--dtype bf16</code>. <code>--exp</code> fixes one exponent for a whole file; a value that does not fit is an error.</li>
 <li><strong>Rounding:</strong> every right shift rounds half to even (Robert, 2026-11-27).</li>
 <li><strong>Dot product:</strong> the sum of <code>Ma(i) × Mb(i)</code> shifted right by 16, in a 64-bit accumulator. Each product is at most 2⁶⁰, so each shifted term is at most 2⁴⁴, and the sum of at most <code>Max_Dim = 65_536</code> terms stays at most 2⁶⁰. The result is a wide value (64-bit mantissa, exponent <code>Ea + Eb</code>). Exponents only add, so no pair of exponents can overflow it.</li>
 <li><strong>Distance across exponents:</strong> first align both vectors to the larger exponent by shifting the smaller one's mantissas right by <code>|Ea − Eb|</code>. Shifts of 32 or more give 0. Each difference is then at most 2³¹ and its square at most 2⁶², at most 2⁴⁶ after the shift, so 65,536 terms stay at most 2⁶² &lt; 2⁶³. Bits lost in alignment are below 2⁻³⁰ of the larger vector's largest element.</li>
 <li><strong>Add / Mean / Mix</strong> align the same way. When any sum would leave ±2³⁰, every mantissa shifts right by one and <code>E</code> goes up by one: renormalising, never clamping. <code>Pre</code> requires <code>E &lt; 160</code>. Reaching the top is an error, not a wrap.</li>
 <li><strong>Comparing wide values</strong> (nearest code, top-k) is exact. With <code>d = E1 − E2 ≥ 0</code>, <code>M1 × 2^d &gt; M2</code> exactly when <code>M1 &gt; floor (M2 / 2^d)</code>, so nothing overflows. A codebook shares one exponent, so distances to a query share one too.</li>
+<li><strong>VQ distances</strong> are <code>Sq_Distance</code> values: each squared term is rounded after its 16-bit shift, so differences below that resolution tie (lowest index wins). Imported mantissas sit near 2³⁰, so this matters only for near-identical codes.</li>
 <li><strong>Export</strong> to bf16/f16/f32 rounds half-even. A value beyond the target's range (for example above 65,504 for f16) is an error naming the element.</li>
 </ul>
-<p><strong>Sizes and storage.</strong> Dimension ≤ 65,536; codebook ≤ 65,536 codes (16-bit symbol); message ≤ 4,096 steps; vocabulary ≤ 262,144 rows. Arrays are unconstrained, indexed by ranged subtypes. Callers own the storage, and the core never allocates. The CLI uses static buffers sized by a build preset (<code>-XCAPACITY</code>, default 64 Mi mantissas = 256 MiB). The browser preset stays small (e.g. 1024 dims × 1024 codes). Formats: raw little-endian <code>.bin</code> and <code>.npy</code> first, safetensors later (decided 2026-11-27). Test presets: <code>Tiny</code> (8), <code>GPT2</code> (768), <code>Large</code> (4096), <code>Huge</code> (8192).</p>
+<p><strong>Sizes and storage.</strong> Dimension ≤ 65,536; codebook ≤ 65,536 codes (16-bit symbol); message ≤ 4,096 steps; vocabulary ≤ 262,144 rows. Arrays are unconstrained, indexed by ranged subtypes. Callers own the storage, and the core never allocates. The CLI uses static buffers sized by a build preset (<code>-XCAPACITY</code>, default 64 Mi mantissas = 256 MiB). The browser preset stays small (e.g. 1024 dims × 1024 codes). Formats: raw little-endian <code>.bin</code> and <code>.npy</code> first, safetensors later (decided 2026-11-27).</p>
 <h2>5. SPARK-readiness rules</h2>
 <p>From D-001, D-014 and the PRACTICES web-safe checklist, ticked in this file once code lands:</p>
 <ul>
@@ -321,14 +287,15 @@ code{background:#f5f5f5;padding:0 .2rem;border-radius:3px;font-size:.9em}a{color
 <li>Proofs only after Robert freezes features (D-008); no <code>Annotate</code>/<code>Assume</code> (D-011); AdaCore level names (D-022); Robert's GNATprove 15.0 run counts.</li>
 </ul>
 <h2>6. CLI and browser page</h2>
-<p><strong>CLI</strong> <code>neuralese</code> (native, static runtime, D-002; checks on, D-003): <code>import</code>, <code>export</code>, <code>stats</code>, <code>dot</code>, <code>dist</code>, <code>vq-train</code>, <code>encode</code>, <code>decode</code>, <code>fsq</code>, <code>lens</code>, <code>probe</code>, <code>translate</code>, <code>game</code>, <code>loop</code>, <code>monitor</code>, <code>--version</code>. One line per result, plain integers and hex, a JSON option, and exit code ≠ 0 on any error.</p>
-<p><strong>Page</strong> (<code>docs/index.html</code> on GitHub Pages, plus a commit-pinned githack link). It runs the same Ada core as wasm, built with <code>-gnatp</code> and checked by a native <code>-gnata</code> smoke (D-027), through an integer-only host interface (D-004). JS does only the UI and file picking (D-014). On a phone: load or generate a small vector set, see the VQ/FSQ round-trip error, top-k lens output and a game run. The page has a stamp and <code>version.txt</code> (D-005), en-GB/de/es/fr, a sound toggle, reduced motion and a Debug button (D-025), and an F9 light JSON report (D-009). It must work at 320 px and when wasm is served as <code>application/octet-stream</code>. The AdaWebPack toolchain is installed once per computer, only after Robert agrees (D-016).</p>
+<p><strong>CLI</strong> <code>neuralese</code> (native, static runtime, D-002; checks on, D-003): <code>import</code>, <code>export</code>, <code>stats</code>, <code>dot</code>, <code>dist</code>, <code>codebook import/train/stats</code>, <code>encode</code>, <code>decode</code>, <code>fsq</code>, <code>fidelity</code>, <code>lens</code>, <code>probe</code>, <code>translate</code>, <code>game</code>, <code>loop</code>, <code>monitor</code>, <code>--version</code>. One line per result, plain integers and hex, a JSON option, and exit code ≠ 0 on any error.</p>
+<p><strong>Page</strong> (<code>docs/index.html</code> on GitHub Pages, plus a commit-pinned githack link). It runs the same Ada core as wasm, built with <code>-gnatp</code> and checked by a native <code>-gnata</code> smoke (D-027), through an integer-only host interface (D-004). JS does only the UI and file picking (D-014). On a phone: VQ/FSQ round-trip error, lens top-k, a game run. The page has a stamp and <code>version.txt</code> (D-005), en-GB/de/es/fr, a sound toggle, reduced motion and a Debug button (D-025), and an F9 light JSON report (D-009). It must work at 320 px and when wasm is served as <code>application/octet-stream</code>. The AdaWebPack toolchain is installed once per computer, only after Robert agrees (D-016).</p>
 <h2>7. Testing</h2>
 <ul>
 <li><code>make test</code> on a fresh clone: GNAT 12.3 from <code>/usr/bin</code>, <code>-gnat2022 -gnata -gnatwa -gnatwe</code> (D-012, D-015), <code>ldd</code> shows no libgnat, writes <code>results.txt</code>. CI runs the same target.</li>
 <li>Smoke calls every unit once with contracts on (D-027).</li>
 <li>Exhaustive bf16 and f16 checks: every bit pattern imports and exports exactly; NaN and Inf patterns give errors.</li>
 <li>Huge activations (bf16 maximum, f16 65,504, f32 3e38, f64 1e50/1e60), exponent extremes ±160, alignment gaps 30/31/32, and <code>Add</code>/<code>Scale</code> edges (smoke). <code>tests/ref.py</code> checks import, dot, distance and export bit for bit against Python's exact fractions (standard library only).</li>
+<li>Item 3: VQ ties and cross-exponent cases, FSQ level round trips for every L in 2..256, k-means convergence and means; <code>ref.py</code> re-implements k-means, VQ, FSQ and fidelity exactly, and checks that broken rules (ties high, ties up, floor means) would fail.</li>
 <li>Golden hashes: seed plus command log gives a known hash; native and wasm must match.</li>
 <li>Worst-case overflow run at dim 65,536 with every mantissa at ±2³⁰.</li>
 <li>Bug fixes start with a failing test (INSTRUCTIONS).</li>
@@ -339,7 +306,7 @@ code{background:#f5f5f5;padding:0 .2rem;border-radius:3px;font-size:.9em}a{color
 <ol>
 <li><strong>Scaffold:</strong> public repo, MIT, Makefile, <code>.gpr</code>, smoke, CI, <code>VERSION</code> 0.1, this file.</li>
 <li><strong><code>Fixed</code> + <code>Vectors</code> + <code>Messages</code> + CLI <code>import/export/stats/dot/dist</code>.</strong></li>
-<li><strong><code>Codebook</code></strong> (VQ, FSQ, fidelity) + CLI.</li>
+<li><strong><code>Codebook</code></strong> (VQ, FSQ, k-means, fidelity) + CLI. Done in v0.3.</li>
 <li><strong>Browser page v1</strong> (wasm, Pages, githack) over items 2–3.</li>
 <li><strong><code>Lens</code> + <code>Probe</code></strong> (linear, SAE).</li>
 <li><strong><code>Translate</code> + <code>Game</code> + <code>Rng</code>.</strong></li>
@@ -347,11 +314,14 @@ code{background:#f5f5f5;padding:0 .2rem;border-radius:3px;font-size:.9em}a{color
 <li>Page v2 over items 5–7; optional ai-island bridge.</li>
 <li>SPARK, after Robert freezes features (D-008).</li>
 </ol>
+<p>Later (noted 2026-11-27, no build yet): per-block exponents inside a vector.</p>
 <h2>9. Decided 2026-11-27 (Robert)</h2>
 <ol>
 <li>Huge activations: a per-vector power-of-two exponent (section 4). Robert: "Better code is more complex but doesnt fail when rare huge activation."</li>
 <li>Page timing: item 4, as in the roadmap.</li>
 <li>Input formats: <code>.bin</code> and <code>.npy</code> first, safetensors later; bf16 <code>.npy</code> as <code>&lt;u2</code>/<code>|V2</code> with <code>--dtype bf16</code>; f64 <code>.npy</code> accepted.</li>
 <li>Rounding: half to even after every shift.</li>
+<li>FSQ out of range: snap to the end level and count it; <code>--strict</code> makes it an error (close to the paper).</li>
+<li>The seeded k-means trainer is part of item 3.</li>
 </ol>
-<p>Items 1 and 2 got Robert's Go on 2026-11-27.</p><p class="stamp" id="stamp">v0.2 b20261127-2129 f1ddbd5</p></body></html>
+<p>Items 1–3 got Robert's Go on 2026-11-27.</p><p class="stamp" id="stamp">v0.3 b20261127-2204 9b198a6</p></body></html>
