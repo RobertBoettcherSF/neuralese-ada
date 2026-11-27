@@ -1,6 +1,6 @@
 #!/bin/sh
-# Runs the smoke binary and the CLI, checks the static runtime, and
-# writes results.txt in the directory this script was started from.
+# Runs the smoke binary, the CLI checks and tests/ref.py (exact Python
+# cross-check), checks the static runtime, and writes results.txt in the directory this script was started from.
 set -eu
 OUT_DIR=$(pwd)
 cd "$(dirname "$0")/.."
@@ -44,6 +44,8 @@ set -e
 [ "$code" -eq 2 ] || fail "last-chance exit code $code"
 echo "$err" | grep -q 'neuralese_cli\.adb:[0-9]' || fail "last-chance report has no file:line: $err"
 echo "cli last-chance: PASS" >> "$RESULTS"
+
+python3 tests/ref.py "$BIN" >> "$RESULTS" 2>&1 || fail "tests/ref.py"
 
 echo "summary: PASS" >> "$RESULTS"
 cat "$RESULTS"

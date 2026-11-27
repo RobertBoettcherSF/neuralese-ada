@@ -2,3 +2,4 @@ obj/
 bin/
 zips/
 results.txt
+__pycache__/

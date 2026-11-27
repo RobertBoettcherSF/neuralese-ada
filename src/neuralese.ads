@@ -7,7 +7,7 @@ package Neuralese
   with Pure
 is
 
-   Version : constant String := "0.1";
+   Version : constant String := "0.2";
 
    --  Size bounds (run-time sizes must stay within these).
    Max_Dim   : constant := 65_536;
@@ -45,6 +45,30 @@ is
 
    --  Exponent of a product or a squared distance (Ea + Eb).
    type Wide_Exponent is range -2 * Exponent_Bound .. 2 * Exponent_Bound;
+
+   --  Outcome of a core operation. Core code never raises and never
+   --  clamps: it returns a code and the 0-based position of the first
+   --  offending element, step or byte (0 when there is none).
+   type Status_Code is
+     (Ok,
+      Not_A_Number,       --  import: NaN input
+      Infinite,           --  import: +Inf or -Inf input
+      Out_Of_Range,       --  import: value does not fit the exponent range
+      Too_Large,          --  export: value too large for the target type
+      Exponent_Overflow,  --  Add / Scale: result exponent above the bound
+      Bad_Magic,          --  message: not an NLSE message
+      Bad_Version,        --  message: unknown format version
+      Bad_Flags,          --  message: reserved flags not zero
+      Bad_Size,           --  message: dim or steps out of range
+      Bad_Length,         --  message: byte length does not match the header
+      Bad_Checksum,       --  message: CRC-32 mismatch
+      Bad_Exponent,       --  message: step exponent out of range
+      Bad_Mantissa);      --  message: mantissa out of range
+
+   type Status is record
+      Code  : Status_Code := Ok;
+      Index : Natural     := 0;
+   end record;
 
    --  Design bounds, checked when this unit compiles.
    --  Dot: |Ma * Mb| <= 2**60, shifted right by Frac_Bits, Max_Dim terms.

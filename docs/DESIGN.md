@@ -1,6 +1,6 @@
 # neuralese-ada — design
 
-Draft 0.2, 2026-11-27. Written by an AI assistant (Grok Bot) for Robert Boettcher; not Robert's own wording. Paper summaries are paraphrases, not quotations. Item 1 (scaffold) has Robert's Go (2026-11-27); each later item waits for its own Go (D-010).
+Draft 0.3, 2026-11-27. Written by an AI assistant (Grok Bot) for Robert Boettcher; not Robert's own wording. Paper summaries are paraphrases, not quotations. Items 1 and 2 have Robert's Go (2026-11-27); each later item waits for its own Go (D-010).
 
 ## 1. Purpose and audience
 
@@ -54,10 +54,10 @@ All core packages are children of `Neuralese`. Core = no I/O; the CLI and the wa
 
 | Package | Does | Key contracts | Papers |
 | --- | --- | --- | --- |
-| `Scaled` | Block floating point: Q16.16 mantissas plus one power-of-two exponent per vector; exact bf16/f16/f32 bit import and export | Mantissas in ±2³⁰; exponent in −160..160; NaN/Inf and target-range overflow are errors with the element index; round-half-even; every finite bf16/f16 value round-trips exactly | 1905.12322 |
+| `Scaled`, `Floats` | Block floating point: Q16.16 mantissas plus one power-of-two exponent per vector; bf16/f16/f32/f64 bit import and export | Mantissas in ±2³⁰; exponent in −160..160; NaN/Inf and target-range overflow are errors with the element index; round-half-even; every finite bf16/f16 value round-trips exactly | 1905.12322 |
 | `Vectors` | `Dot`, `Sq_Distance`, `Cosine` (integer square root), `Add`, `Scale`, `Mean`, `Mix`, across different exponents | Equal lengths; results are wide (64-bit mantissa, own exponent); `Sq_Distance (V, V) = 0`; symmetric; non-negative; `Add` renormalises instead of clamping; `Mix` weights sum to one | 2505.15778, 1605.07736 |
 | `Codebook` | VQ `Encode`/`Decode` (one shared codebook exponent); `FSQ` per-dimension levels; `Fidelity` | `Encode` result no farther than every code (`for all`, exact compare); ties to lowest index; `Encode (Decode (S)) = S` for distinct codes | 1711.00937, 2309.15505 |
-| `Messages` | Header (magic, format version, model tag, layer, dim, steps) plus one exponent and the mantissas per step; CRC-32 | `Decode (Encode (M)) = M`; bad length, exponent or CRC reported, never swallowed | 1605.06676, 2511.20639, 2502.21074 |
+| `Messages` | Header (magic, format version, model tag, layer, dim, steps) plus one exponent and the mantissas per step; CRC-32 ([FORMAT.md](FORMAT.md)) | `Decode (Encode (M)) = M`; bad length, exponent or CRC reported, never swallowed | 1605.06676, 2511.20639, 2502.21074 |
 | `Lens` | Hidden state × vocabulary matrix → top-k ids; optional affine translator | k ≤ vocab; result sorted, scores non-increasing | 2303.08112, 2604.04902 |
 | `Probe` | Linear probe; sparse-autoencoder encode, top-k features | Weight and bias ranges proved to keep sums in `Accum` | 1610.01644, 2309.08600 |
 | `Translate` | Belief vectors over world states; nearest message by L1 / total variation (KL later, needs logs) | Beliefs sum to a fixed scale; result minimises distance | 1704.06960, 1710.06922 |
@@ -72,10 +72,11 @@ Real hidden sizes run from 768 to 8192 and beyond, so sizes are **run-time value
 
 **Numbers: block floating point, one exponent per vector.**
 
-- A vector is a mantissa array plus one exponent `E`. Element *i* means `M(i) × 2^(E − 16)`: a Q16.16 mantissa shifted by `E`. Mantissas are 32-bit integers ranged ±2³⁰; `E` is ranged −160 .. 160. That covers every finite bf16, f16 and f32 value, from tiny to about 3.4 × 10³⁸. Plain integers, not Ada `delta` types: they map one-to-one to wasm and proofs (PRACTICES, SPARK proofs).
-- **Import** picks, per vector, the smallest `E` that keeps every mantissa within ±2³⁰, so the largest element uses the top bits (about 30 bits of precision relative to the largest element). bf16, f16 and f32 are decoded from their bits with integer arithmetic only, so the result is exact and deterministic. NaN and Inf are errors naming the element. Elements too small for that vector's exponent become 0 and are counted in the report, never hidden. An option fixes one exponent for a whole file (codebooks, datasets); a value that does not fit is then an error naming the element.
-- **Dot product:** the sum of `(Ma(i) × Mb(i)) >> 16` in a 64-bit accumulator. Each product is at most 2⁶⁰, so each shifted term is at most 2⁴⁴, and the sum of at most `Max_Dim = 65_536` terms stays at most 2⁶⁰. The result is a wide value (64-bit mantissa, exponent `Ea + Eb`). Exponents only add, so no pair of exponents can overflow it.
-- **Distance across exponents:** first align both vectors to the larger exponent by shifting the smaller one's mantissas right by `|Ea − Eb|`. Shifts of 31 or more give 0 or −1, deterministically, using floor. Each difference is then at most 2³¹ and its square at most 2⁶², which is still at most 2⁴⁶ after `>> 16`, so 65,536 terms stay at most 2⁶² < 2⁶³. Bits lost in alignment are below 2⁻³⁰ of the larger vector's largest element.
+- A vector is a mantissa array plus one exponent `E`. Element *i* means `M(i) × 2^(E − 16)`: a Q16.16 mantissa shifted by `E`. Mantissas are 32-bit integers ranged ±2³⁰; `E` is ranged −160 .. 160. That covers every finite bf16, f16 and f32 value, from tiny to about 3.4 × 10³⁸. Plain integers, not Ada `delta` types (PRACTICES, SPARK proofs).
+- **Import** picks, per vector, the smallest `E` that keeps every mantissa within ±2³⁰, so the largest element uses the top bits (about 30 bits of precision relative to the largest element). bf16, f16, f32 and f64 are decoded from their bits with integer arithmetic only, rounding half to even, so results are deterministic. NaN and Inf are errors naming the element. The report counts elements that lost low bits (`rounded`) and those that became 0 (`flushed`); nothing is hidden. bf16 `.npy` files stored as `<u2` or `|V2` need `--dtype bf16`. An option fixes one exponent for a whole file (codebooks, datasets); a value that does not fit is then an error naming the element.
+- **Rounding:** every right shift rounds half to even (Robert, 2026-11-27).
+- **Dot product:** the sum of `Ma(i) × Mb(i)` shifted right by 16, in a 64-bit accumulator. Each product is at most 2⁶⁰, so each shifted term is at most 2⁴⁴, and the sum of at most `Max_Dim = 65_536` terms stays at most 2⁶⁰. The result is a wide value (64-bit mantissa, exponent `Ea + Eb`). Exponents only add, so no pair of exponents can overflow it.
+- **Distance across exponents:** first align both vectors to the larger exponent by shifting the smaller one's mantissas right by `|Ea − Eb|`. Shifts of 32 or more give 0. Each difference is then at most 2³¹ and its square at most 2⁶², at most 2⁴⁶ after the shift, so 65,536 terms stay at most 2⁶² < 2⁶³. Bits lost in alignment are below 2⁻³⁰ of the larger vector's largest element.
 - **Add / Mean / Mix** align the same way. When any sum would leave ±2³⁰, every mantissa shifts right by one and `E` goes up by one: renormalising, never clamping. `Pre` requires `E < 160`. Reaching the top is an error, not a wrap.
 - **Comparing wide values** (nearest code, top-k) is exact. With `d = E1 − E2 ≥ 0`, `M1 × 2^d > M2` exactly when `M1 > floor (M2 / 2^d)`, so nothing overflows. A codebook shares one exponent, so distances to a query share one too.
 - **Export** to bf16/f16/f32 rounds half-even. A value beyond the target's range (for example above 65,504 for f16) is an error naming the element.
@@ -104,7 +105,7 @@ From D-001, D-014 and the PRACTICES web-safe checklist, ticked in this file once
 - `make test` on a fresh clone: GNAT 12.3 from `/usr/bin`, `-gnat2022 -gnata -gnatwa -gnatwe` (D-012, D-015), `ldd` shows no libgnat, writes `results.txt`. CI runs the same target.
 - Smoke calls every unit once with contracts on (D-027).
 - Exhaustive bf16 and f16 checks: every bit pattern imports and exports exactly; NaN and Inf patterns give errors.
-- Huge activations: a vector with one element at the bf16 maximum (about 3.4 × 10³⁸) or at f16 65,504 among elements near 1 imports, keeps the huge element exact, and reports the flushed count. Dot and distance between vectors with exponents −160 and 160, and with gaps of 30, 31 and 32, are checked against `tests/ref.py`, which uses Python's built-in exact fractions (no numpy). `Add` at a renormalisation edge, and at `E = 160` (expected error), are checked too.
+- Huge activations (bf16 maximum, f16 65,504, f32 3e38, f64 1e50/1e60), exponent extremes ±160, alignment gaps 30/31/32, and `Add`/`Scale` edges (smoke). `tests/ref.py` checks import, dot, distance and export bit for bit against Python's exact fractions (standard library only).
 - Golden hashes: seed plus command log gives a known hash; native and wasm must match.
 - Worst-case overflow run at dim 65,536 with every mantissa at ±2³⁰.
 - Bug fixes start with a failing test (INSTRUCTIONS).
@@ -128,6 +129,7 @@ One item at a time, each with its own numbered plan and Go:
 
 1. Huge activations: a per-vector power-of-two exponent (section 4). Robert: "Better code is more complex but doesnt fail when rare huge activation."
 2. Page timing: item 4, as in the roadmap.
-3. Input formats: `.bin` and `.npy` first, safetensors later.
+3. Input formats: `.bin` and `.npy` first, safetensors later; bf16 `.npy` as `<u2`/`|V2` with `--dtype bf16`; f64 `.npy` accepted.
+4. Rounding: half to even after every shift.
 
-Item 1 (scaffold) got Robert's Go on 2026-11-27.
+Items 1 and 2 got Robert's Go on 2026-11-27.
