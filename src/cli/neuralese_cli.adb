@@ -7,6 +7,13 @@
 --    neuralese stats IN.nlse [--json]
 --    neuralese dot A.nlse B.nlse [--step I] [--step-b J] [--json]
 --    neuralese dist A.nlse B.nlse [--step I] [--step-b J] [--json]
+--    neuralese codebook import IN -o CB.nlcb [--dtype T] [--dim N]
+--    neuralese codebook train IN... -o CB.nlcb --k K [--iters N] [--seed S]
+--    neuralese codebook stats CB.nlcb
+--    neuralese encode IN.nlse --codebook CB.nlcb -o OUT.nlsy
+--    neuralese fsq IN.nlse --levels L[,L...] --range R [--strict] -o OUT.nlsy
+--    neuralese decode IN.nlsy [--codebook CB.nlcb] -o OUT.nlse
+--    neuralese fidelity ORIG.nlse BACK.nlse [--symbols S.nlsy]
 --    neuralese --version | --help
 --
 --  T is bf16, f16, f32 or f64. Steps are numbered from 1.
@@ -23,12 +30,17 @@ with Ada.Streams.Stream_IO;
 with Ada.Strings.Fixed;
 with Ada.Strings.Unbounded;     use Ada.Strings.Unbounded;
 with Ada.Text_IO;               use Ada.Text_IO;
+with Ada.Unchecked_Conversion;
 with Interfaces;                use Interfaces;
 with Cli_Buffers;               use Cli_Buffers;
 with Cli_Capacity;
 with Last_Chance;
 with Neuralese;                 use Neuralese;
+with Neuralese.Book_Files;
+with Neuralese.Codebook;
 with Neuralese.Floats;          use Neuralese.Floats;
+with Neuralese.FSQ;
+with Neuralese.KMeans;
 with Neuralese.Messages;        use Neuralese.Messages;
 with Neuralese.Scaled;          use Neuralese.Scaled;
 with Neuralese.Vectors;         use Neuralese.Vectors;
@@ -38,12 +50,13 @@ procedure Neuralese_Cli is
 
    package SIO renames Ada.Streams.Stream_IO;
    use type SIO.Count;
+   use type Neuralese.Book_Files.Sym_Kind;
 
    Usage_Error : exception;   --  bad arguments or data: message, exit 1
 
    --  Options
    Command  : Unbounded_String;
-   Pos      : array (1 .. 2) of Unbounded_String;
+   Pos      : array (1 .. 16) of Unbounded_String;
    Pos_N    : Natural := 0;
    Out_Path : Unbounded_String;
    Kind_Opt : Unbounded_String;
@@ -54,6 +67,14 @@ procedure Neuralese_Cli is
    Step_A   : Integer := 1;
    Step_B   : Integer := 0;
    Json     : Boolean := False;
+   Book_Opt : Unbounded_String;
+   K_Opt    : Integer := 0;
+   Iters_Opt : Integer := 20;
+   Seed_Opt : Unsigned_64 := 1;
+   Levels_Opt : Unbounded_String;
+   Range_Opt  : Unbounded_String;
+   Strict   : Boolean := False;
+   Symbols_Opt : Unbounded_String;
 
    procedure Fail (Msg : String) with No_Return is
    begin
@@ -153,6 +174,29 @@ procedure Neuralese_Cli is
                Step_B := Parse_Int (Next, "--step-b");
             elsif A = "--json" then
                Json := True;
+            elsif A = "--codebook" then
+               Book_Opt := To_Unbounded_String (Next);
+            elsif A = "--k" then
+               K_Opt := Parse_Int (Next, "--k");
+            elsif A = "--iters" then
+               Iters_Opt := Parse_Int (Next, "--iters");
+            elsif A = "--seed" then
+               declare
+                  N : constant Integer := Parse_Int (Next, "--seed");
+               begin
+                  if N < 0 then
+                     Fail ("--seed must be 0 or more");
+                  end if;
+                  Seed_Opt := Unsigned_64 (N);
+               end;
+            elsif A = "--levels" then
+               Levels_Opt := To_Unbounded_String (Next);
+            elsif A = "--range" then
+               Range_Opt := To_Unbounded_String (Next);
+            elsif A = "--strict" then
+               Strict := True;
+            elsif A = "--symbols" then
+               Symbols_Opt := To_Unbounded_String (Next);
             elsif A'Length > 0 and then A (A'First) = '-' then
                Fail ("unknown option " & A);
             else
@@ -252,22 +296,21 @@ procedure Neuralese_Cli is
       and then S (S'Last - Suffix'Length + 1 .. S'Last) = Suffix);
 
    ---------------------------------------------------------------------
-   procedure Do_Import is
-      In_Path : constant String := To_String (Pos (1));
-      Last    : Stream_Element_Offset;
-      Kind    : Dtype;
-      Have_K  : Boolean := Length (Kind_Opt) > 0;
-      Steps, Dim : Long_Long_Integer;
-      Data    : Stream_Element_Offset;
-      Flushed_Total : Long_Long_Integer := 0;
-      Rounded_Total : Long_Long_Integer := 0;
-      Hd      : Header;
-      Msg_Last : Stream_Element_Offset;
+   --  Read a float array file (.npy, or raw with --dtype and --dim) into
+   --  Buf_A and check its shape: Steps rows of Dim values of Kind from
+   --  byte Data. Steps may be at most Max_Rows.
+   procedure Open_Floats
+     (In_Path  : String;
+      Max_Rows : Positive;
+      Kind     : out Dtype;
+      Steps    : out Long_Long_Integer;
+      Dim      : out Long_Long_Integer;
+      Data     : out Stream_Element_Offset)
+   is
+      Last   : Stream_Element_Offset;
+      Have_K : Boolean := Length (Kind_Opt) > 0;
    begin
-      Need_Positionals (1);
-      if Length (Out_Path) = 0 then
-         Fail ("import needs -o OUT.nlse");
-      end if;
+      Kind := F32;
       if Have_K then
          Kind := Parse_Kind (To_String (Kind_Opt));
       end if;
@@ -346,9 +389,9 @@ procedure Neuralese_Cli is
       if Dim < 1 or else Dim > Max_Dim then
          Fail ("dim " & Img (Dim) & " is outside 1 .." & Integer'Image (Max_Dim));
       end if;
-      if Steps < 1 or else Steps > Max_Steps then
-         Fail ("steps " & Img (Steps) & " is outside 1 .."
-               & Integer'Image (Max_Steps));
+      if Steps < 1 or else Steps > Long_Long_Integer (Max_Rows) then
+         Fail ("rows " & Img (Steps) & " is outside 1 .."
+               & Integer'Image (Max_Rows));
       end if;
       if Steps * Dim > Capacity then
          Fail ("input has more values than this build's capacity");
@@ -358,6 +401,44 @@ procedure Neuralese_Cli is
       then
          Fail (In_Path & ": data length does not match the .npy shape");
       end if;
+   end Open_Floats;
+
+   --  Row (0 .. D - 1) := the bit patterns of row St.
+   procedure Fill_Row
+     (Kind : Dtype; Data : Stream_Element_Offset; St, D : Natural)
+   is
+      W : constant Positive := Bytes (Kind);
+      P : Stream_Element_Offset :=
+        Data + Stream_Element_Offset (St) * Stream_Element_Offset (D * W);
+      V : Unsigned_64;
+   begin
+      for I in 0 .. D - 1 loop
+         V := 0;
+         for B in reverse 0 .. W - 1 loop
+            V := Shift_Left (V, 8)
+                 or Unsigned_64 (Buf_A (P + Stream_Element_Offset (B)));
+         end loop;
+         Row (I) := V;
+         P := P + Stream_Element_Offset (W);
+      end loop;
+   end Fill_Row;
+
+   ---------------------------------------------------------------------
+   procedure Do_Import is
+      In_Path : constant String := To_String (Pos (1));
+      Kind    : Dtype;
+      Steps, Dim : Long_Long_Integer;
+      Data    : Stream_Element_Offset;
+      Flushed_Total : Long_Long_Integer := 0;
+      Rounded_Total : Long_Long_Integer := 0;
+      Hd      : Header;
+      Msg_Last : Stream_Element_Offset;
+   begin
+      Need_Positionals (1);
+      if Length (Out_Path) = 0 then
+         Fail ("import needs -o OUT.nlse");
+      end if;
+      Open_Floats (In_Path, Max_Steps, Kind, Steps, Dim, Data);
       if Exp_Opt /= Integer'First
         and then Exp_Opt not in Integer (Exponent'First) .. Integer (Exponent'Last)
       then
@@ -368,21 +449,11 @@ procedure Neuralese_Cli is
       declare
          D  : constant Natural := Natural (Dim);
          W  : constant Positive := Bytes (Kind);
-         P  : Stream_Element_Offset := Data;
-         V  : Unsigned_64;
          Fl, Rd : Natural;
          S  : Status;
       begin
          for St in 0 .. Natural (Steps) - 1 loop
-            for I in 0 .. D - 1 loop
-               V := 0;
-               for B in reverse 0 .. W - 1 loop
-                  V := Shift_Left (V, 8)
-                       or Unsigned_64 (Buf_A (P + Stream_Element_Offset (B)));
-               end loop;
-               Row (I) := V;
-               P := P + Stream_Element_Offset (W);
-            end loop;
+            Fill_Row (Kind, Data, St, D);
             if Exp_Opt = Integer'First then
                Import (Kind, Row (0 .. D - 1),
                        Store_A (St * D .. St * D + D - 1), Exps_A (St), Fl, Rd, S);
@@ -622,6 +693,687 @@ procedure Neuralese_Cli is
       end;
    end Do_Pair;
 
+   ---------------------------------------------------------------------
+   --  Item 3: codebooks, VQ / FSQ symbols, fidelity.
+
+   function Tag_Value return Book_Files.Tag_String is
+      T : constant String := To_String (Tag_Opt);
+      R : Book_Files.Tag_String := [others => Character'Val (0)];
+   begin
+      if T'Length > R'Length then
+         Fail ("--tag is longer than 16 characters");
+      end if;
+      for K in T'Range loop
+         R (K - T'First + 1) := T (K);
+      end loop;
+      return R;
+   end Tag_Value;
+
+   function Hex (V : Unsigned_32) return String is
+      Digits_Hex : constant String := "0123456789abcdef";
+      R : String (1 .. 8);
+      X : Unsigned_32 := V;
+   begin
+      for K in reverse R'Range loop
+         R (K) := Digits_Hex (Natural (X and 15) + 1);
+         X := Shift_Right (X, 4);
+      end loop;
+      return R;
+   end Hex;
+
+   function Is_Message (Path : String) return Boolean is
+      F : SIO.File_Type;
+      B : Stream_Element_Array (1 .. 4);
+      L : Stream_Element_Offset;
+   begin
+      begin
+         SIO.Open (F, SIO.In_File, Path);
+      exception
+         when SIO.Name_Error | SIO.Use_Error =>
+            Fail ("cannot open " & Path);
+      end;
+      if SIO.Size (F) < 4 then
+         SIO.Close (F);
+         return False;
+      end if;
+      SIO.Read (F, B, L);
+      SIO.Close (F);
+      return L = 4 and then B = [78, 76, 83, 69];   --  "NLSE"
+   end Is_Message;
+
+   --  Rows from Pos (First .. Pos_N) into Store_A, all on one shared
+   --  exponent E (the largest row exponent). Each input is an .nlse
+   --  message, an .npy file, or raw floats (--dtype, --dim).
+   --  Floats are imported once, straight at E (one rounding). Message
+   --  rows are shifted from their exponent to E (one rounding).
+   --  Rounded counts nonzero values that lost low bits.
+   procedure Load_Rows
+     (First    : Positive;
+      Max_Rows : Positive;
+      N        : out Natural;
+      Dim      : out Natural;
+      E        : out Exponent;
+      Rounded  : out Long_Long_Integer)
+   is
+      H     : Header;
+      Kind  : Dtype;
+      St, D : Long_Long_Integer;
+      Data  : Stream_Element_Offset;
+      S     : Status;
+      Fl, Rd, Ch : Natural;
+      Ex    : Exponent;
+      Have_E : Boolean := False;
+      Base  : Natural;
+
+      procedure Check_Shape (Path : String; Rows, Width : Long_Long_Integer)
+      is
+      begin
+         if Dim = 0 then
+            Dim := Natural (Width);
+         elsif Natural (Width) /= Dim then
+            Fail (Path & ": dim " & Img (Width) & " differs from "
+                  & Img (Dim));
+         end if;
+         if Long_Long_Integer (N) + Rows > Long_Long_Integer (Max_Rows) then
+            Fail ("more than" & Integer'Image (Max_Rows) & " rows in total");
+         end if;
+         if (Long_Long_Integer (N) + Rows) * Width > Capacity then
+            Fail ("rows have more values than this build's capacity");
+         end if;
+      end Check_Shape;
+   begin
+      N := 0;
+      Dim := 0;
+      E := 0;
+      Rounded := 0;
+      if Pos_N < First then
+         Fail ("no input files");
+      end if;
+      --  Pass 1: shapes and the shared exponent.
+      for P in First .. Pos_N loop
+         declare
+            Path : constant String := To_String (Pos (P));
+         begin
+            if Is_Message (Path) then
+               Load_Message (Path, Buf_A, Store_A, Exps_A, H);
+               Check_Shape (Path, Long_Long_Integer (H.Steps),
+                            Long_Long_Integer (H.Dim));
+               for K in 0 .. H.Steps - 1 loop
+                  if not Have_E or else Exps_A (K) > E then
+                     E := Exps_A (K);
+                     Have_E := True;
+                  end if;
+               end loop;
+               N := N + H.Steps;
+            else
+               Open_Floats (Path, Max_Rows, Kind, St, D, Data);
+               Check_Shape (Path, St, D);
+               for K in 0 .. Natural (St) - 1 loop
+                  Fill_Row (Kind, Data, K, Natural (D));
+                  Import (Kind, Row (0 .. Natural (D) - 1),
+                          Store_A (0 .. Natural (D) - 1), Ex, Fl, Rd, S);
+                  if S.Code /= Ok then
+                     Fail (Path & ": " & Code_Name (S.Code) & " at row "
+                           & Img (K + 1) & " element " & Img (S.Index + 1));
+                  end if;
+                  if not Have_E or else Ex > E then
+                     E := Ex;
+                     Have_E := True;
+                  end if;
+               end loop;
+               N := N + Natural (St);
+            end if;
+         end;
+      end loop;
+      --  Pass 2: fill Store_A at E.
+      Base := 0;
+      for P in First .. Pos_N loop
+         declare
+            Path : constant String := To_String (Pos (P));
+         begin
+            if Is_Message (Path) then
+               Load_Message (Path, Buf_A,
+                             Store_A (Base * Dim .. Capacity - 1),
+                             Exps_A, H);
+               for K in 0 .. H.Steps - 1 loop
+                  Rescale (Store_A ((Base + K) * Dim .. (Base + K + 1) * Dim - 1),
+                           Exps_A (K), E, Ch);
+                  Rounded := Rounded + Long_Long_Integer (Ch);
+               end loop;
+               Base := Base + H.Steps;
+            else
+               Open_Floats (Path, Max_Rows, Kind, St, D, Data);
+               for K in 0 .. Natural (St) - 1 loop
+                  Fill_Row (Kind, Data, K, Dim);
+                  Import_Fixed
+                    (Kind, Row (0 .. Dim - 1), E,
+                     Store_A ((Base + K) * Dim .. (Base + K + 1) * Dim - 1),
+                     Fl, Rd, S);
+                  if S.Code /= Ok then
+                     Fail (Path & ": " & Code_Name (S.Code) & " at row "
+                           & Img (K + 1) & " element " & Img (S.Index + 1));
+                  end if;
+                  Rounded := Rounded + Long_Long_Integer (Rd);
+               end loop;
+               Base := Base + Natural (St);
+            end if;
+         end;
+      end loop;
+   end Load_Rows;
+
+   --  A codebook file into Buf_B and Store_B (0 .. K * Dim - 1).
+   procedure Load_Book
+     (Path : String; H : out Book_Files.Book_Info; Id : out Unsigned_32)
+   is
+      Last : Stream_Element_Offset;
+      S    : Status;
+   begin
+      Read_File (Path, Buf_B, Last);
+      Book_Files.Read_Book_Header (Buf_B (0 .. Last), H, S);
+      if S.Code /= Ok then
+         Fail (Path & ": " & Code_Name (S.Code) & " at byte " & Img (S.Index));
+      end if;
+      if H.K * H.Dim > Capacity then
+         Fail (Path & " has more values than this build's capacity");
+      end if;
+      Book_Files.Decode_Book (Buf_B (0 .. Last), H,
+                              Store_B (0 .. H.K * H.Dim - 1), S);
+      if S.Code /= Ok then
+         Fail (Path & ": " & Code_Name (S.Code)
+               & (if S.Code = Bad_Mantissa then " at value " & Img (S.Index)
+                  else ""));
+      end if;
+      Id := Book_Files.Trailer (Buf_B (0 .. Last));
+   end Load_Book;
+
+   procedure Save_Book (Path : String; H : Book_Files.Book_Info) is
+      Last : Stream_Element_Offset;
+   begin
+      Book_Files.Encode_Book (H, Store_B (0 .. H.K * H.Dim - 1), Buf_B, Last);
+      Write_File (Path, Buf_B (0 .. Last));
+   end Save_Book;
+
+   function Book_Id_Of (H : Book_Files.Book_Info) return Unsigned_32 is
+      Last : Stream_Element_Offset;
+   begin
+      Book_Files.Encode_Book (H, Store_B (0 .. H.K * H.Dim - 1), Buf_B, Last);
+      return Book_Files.Trailer (Buf_B (0 .. Last));
+   end Book_Id_Of;
+
+   procedure Report_Book
+     (Op : String; H : Book_Files.Book_Info; Id : Unsigned_32;
+      Extra_Text, Extra_Json : String)
+   is
+      Mx : constant Natural := Max_Abs (Store_B (0 .. H.K * H.Dim - 1));
+      E2 : constant Integer := Integer (H.Ec) - Frac_Bits;
+   begin
+      if Json then
+         Put_Line ("{""op"":""" & Op & """,""status"":""OK"",""k"":"
+                   & Img (H.K) & ",""dim"":" & Img (H.Dim) & ",""exp"":"
+                   & Img (Integer (H.Ec)) & ",""id"":""" & Hex (Id)
+                   & """,""tag"":""" & Tag_Text (H.Tag) & """,""max_abs"":"
+                   & Img (Approx (Long_Long_Integer (Mx), E2)) & Extra_Json
+                   & "}");
+      else
+         Put_Line (Op & ": OK k=" & Img (H.K) & " dim=" & Img (H.Dim)
+                   & " exp=" & Img (Integer (H.Ec)) & " id=" & Hex (Id)
+                   & " tag=" & Tag_Text (H.Tag) & " max_abs="
+                   & Img (Approx (Long_Long_Integer (Mx), E2)) & Extra_Text);
+      end if;
+   end Report_Book;
+
+   procedure Do_Codebook is
+      Sub : constant String := (if Pos_N >= 1 then To_String (Pos (1)) else "");
+      H   : Book_Files.Book_Info;
+      Id  : Unsigned_32;
+      N, D : Natural;
+      E   : Exponent;
+      Rounded : Long_Long_Integer;
+   begin
+      if Sub = "stats" then
+         if Pos_N /= 2 then
+            Fail ("codebook stats needs 1 file argument");
+         end if;
+         Load_Book (To_String (Pos (2)), H, Id);
+         Report_Book ("codebook stats", H, Id, "", "");
+      elsif Sub = "import" then
+         if Pos_N /= 2 then
+            Fail ("codebook import needs 1 file argument");
+         end if;
+         if Length (Out_Path) = 0 then
+            Fail ("codebook import needs -o OUT.nlcb");
+         end if;
+         Load_Rows (2, Max_Codes, N, D, E, Rounded);
+         Store_B (0 .. N * D - 1) := Store_A (0 .. N * D - 1);
+         H := (Tag => Tag_Value, K => N, Dim => D, Ec => E);
+         Save_Book (To_String (Out_Path), H);
+         Report_Book ("codebook import", H, Book_Id_Of (H),
+                      " rounded=" & Img (Rounded) & " out="
+                      & To_String (Out_Path),
+                      ",""rounded"":" & Img (Rounded));
+      elsif Sub = "train" then
+         if Length (Out_Path) = 0 then
+            Fail ("codebook train needs -o OUT.nlcb");
+         end if;
+         if K_Opt < 1 or else K_Opt > Max_Codes then
+            Fail ("codebook train needs --k in 1 .." & Integer'Image (Max_Codes));
+         end if;
+         if Iters_Opt < 1 then
+            Fail ("--iters must be 1 or more");
+         end if;
+         Load_Rows (2, Train_Rows, N, D, E, Rounded);
+         if N < K_Opt then
+            Fail ("--k" & Integer'Image (K_Opt) & " is more than the"
+                  & Integer'Image (N) & " training rows");
+         end if;
+         if K_Opt * D > Capacity then
+            Fail ("codebook would have more values than this build's capacity");
+         end if;
+         declare
+            R : KMeans.Result;
+         begin
+            KMeans.Train
+              (Data   => Store_A (0 .. N * D - 1),
+               Dim    => D, E => E, K => K_Opt, Iters => Iters_Opt,
+               Seed   => Seed_Opt,
+               Codes  => Store_B (0 .. K_Opt * D - 1),
+               Assign => Assign (0 .. N - 1),
+               Perm   => Perm (0 .. N - 1),
+               Counts => Counts (0 .. K_Opt - 1),
+               Sums   => Sums (0 .. D - 1),
+               R      => R);
+            H := (Tag => Tag_Value, K => K_Opt, Dim => D, Ec => E);
+            Save_Book (To_String (Out_Path), H);
+            Report_Book
+              ("codebook train", H, Book_Id_Of (H),
+               " rows=" & Img (N) & " iters=" & Img (R.Iterations)
+               & " moved_last=" & Img (R.Changed) & " empty=" & Img (R.Empty)
+               & " seed=" & Img (Long_Long_Integer (Seed_Opt))
+               & " rounded=" & Img (Rounded) & " out=" & To_String (Out_Path),
+               ",""rows"":" & Img (N) & ",""iters"":" & Img (R.Iterations)
+               & ",""moved_last"":" & Img (R.Changed) & ",""empty"":"
+               & Img (R.Empty) & ",""seed"":"
+               & Img (Long_Long_Integer (Seed_Opt))
+               & ",""rounded"":" & Img (Rounded));
+         end;
+      else
+         Fail ("codebook needs import, train or stats");
+      end if;
+   end Do_Codebook;
+
+   procedure Write_Symbols_VQ (Path : String; HS : Book_Files.Sym_Info) is
+      Last : Stream_Element_Offset;
+   begin
+      Book_Files.Encode_VQ (HS, Symbols (0 .. HS.Steps - 1), Buf_B, Last);
+      Write_File (Path, Buf_B (0 .. Last));
+   end Write_Symbols_VQ;
+
+   procedure Do_Encode is
+      HB : Book_Files.Book_Info;
+      Id : Unsigned_32;
+      H  : Header;
+      HS : Book_Files.Sym_Info;
+      L  : Unbounded_String;
+   begin
+      Need_Positionals (1);
+      if Length (Book_Opt) = 0 then
+         Fail ("encode needs --codebook CB.nlcb");
+      end if;
+      if Length (Out_Path) = 0 then
+         Fail ("encode needs -o OUT.nlsy");
+      end if;
+      Load_Book (To_String (Book_Opt), HB, Id);
+      Load_Message (To_String (Pos (1)), Buf_A, Store_A, Exps_A, H);
+      if H.Dim /= HB.Dim then
+         Fail ("message dim" & Integer'Image (H.Dim) & " differs from codebook"
+               & " dim" & Integer'Image (HB.Dim));
+      end if;
+      Codebook.Encode (Store_B (0 .. HB.K * HB.Dim - 1), HB.Dim, HB.Ec,
+                       Store_A (0 .. H.Steps * H.Dim - 1),
+                       Exps_A (0 .. H.Steps - 1), Symbols (0 .. H.Steps - 1));
+      HS := (Kind => Book_Files.VQ, Steps => H.Steps, Dim => H.Dim,
+             Book_Id => Id, K => HB.K, Rm => 0, Er => 0);
+      Write_Symbols_VQ (To_String (Out_Path), HS);
+      for St in 0 .. H.Steps - 1 loop
+         if St > 0 then
+            Append (L, (if Json then "," else " "));
+         end if;
+         Append (L, Img (Integer (Symbols (St))));
+      end loop;
+      if Json then
+         Put_Line ("{""op"":""encode"",""status"":""OK"",""steps"":"
+                   & Img (H.Steps) & ",""k"":" & Img (HB.K)
+                   & ",""codebook_id"":""" & Hex (Id) & """,""symbols"":["
+                   & To_String (L) & "]}");
+      else
+         Put_Line ("encode: OK steps=" & Img (H.Steps) & " k=" & Img (HB.K)
+                   & " codebook_id=" & Hex (Id) & " out="
+                   & To_String (Out_Path));
+         Put_Line ("symbols: " & To_String (L));
+      end if;
+   end Do_Encode;
+
+   procedure Parse_Levels (D : Positive) is
+      T     : constant String := To_String (Levels_Opt);
+      Start : Positive := T'First;
+      Count : Natural := 0;
+      V     : Integer;
+   begin
+      if T'Length = 0 then
+         Fail ("fsq needs --levels L or --levels L1,L2,...");
+      end if;
+      for K in T'First .. T'Last + 1 loop
+         if K > T'Last or else T (K) = ',' then
+            V := Parse_Int (T (Start .. K - 1), "--levels");
+            if V not in FSQ.Level_Count then
+               Fail ("each level count must be in 2 .."
+                     & Integer'Image (FSQ.Max_Levels));
+            end if;
+            if Count >= D then
+               Fail ("--levels has more entries than dim" & Integer'Image (D));
+            end if;
+            Levels (Count) := V;
+            Count := Count + 1;
+            Start := K + 1;
+         end if;
+      end loop;
+      if Count = 1 then
+         Levels (1 .. D - 1) := [others => Levels (0)];
+      elsif Count /= D then
+         Fail ("--levels needs 1 entry or dim (" & Img (D) & ") entries, got "
+               & Img (Count));
+      end if;
+   end Parse_Levels;
+
+   --  --range as an exact block floating point value Rm * 2**(Er-16).
+   procedure Parse_Range (Rm : out Mantissa; Er : out Exponent) is
+      function To_Bits is new Ada.Unchecked_Conversion (Long_Float, Unsigned_64);
+      X  : Long_Float;
+      M1 : Mantissa_Array (0 .. 0);
+      Fl, Rd : Natural;
+      S  : Status;
+   begin
+      if Length (Range_Opt) = 0 then
+         Fail ("fsq needs --range R (levels span -R .. +R)");
+      end if;
+      begin
+         X := Long_Float'Value (To_String (Range_Opt));
+      exception
+         when Constraint_Error =>
+            Fail ("bad number for --range: " & To_String (Range_Opt));
+      end;
+      Import (F64, [0 => To_Bits (X)], M1, Er, Fl, Rd, S);
+      if S.Code /= Ok or else M1 (0) <= 0 or else Rd /= 0 then
+         Fail ("--range must be a positive number representable exactly"
+               & " (got " & To_String (Range_Opt) & ")");
+      end if;
+      Rm := M1 (0);
+   end Parse_Range;
+
+   procedure Do_Fsq is
+      H  : Header;
+      HS : Book_Files.Sym_Info;
+      Rm : Mantissa;
+      Er : Exponent;
+      Snapped, Total : Long_Long_Integer := 0;
+      Sn : Natural;
+      S  : Status;
+      Last : Stream_Element_Offset;
+      L  : Unbounded_String;
+   begin
+      Need_Positionals (1);
+      if Length (Out_Path) = 0 then
+         Fail ("fsq needs -o OUT.nlsy");
+      end if;
+      Load_Message (To_String (Pos (1)), Buf_A, Store_A, Exps_A, H);
+      Parse_Levels (H.Dim);
+      Parse_Range (Rm, Er);
+      declare
+         D : constant Positive := H.Dim;
+         P : constant Long_Long_Integer := FSQ.Product (Levels (0 .. D - 1));
+      begin
+         for St in 0 .. H.Steps - 1 loop
+            FSQ.Quantize (Store_A (St * D .. St * D + D - 1), Exps_A (St),
+                          Levels (0 .. D - 1), Rm, Er, Strict,
+                          Idx (St * D .. St * D + D - 1), Sn, S);
+            if S.Code /= Ok then
+               Fail (To_String (Pos (1)) & ": " & Code_Name (S.Code)
+                     & " at step " & Img (St + 1) & " element "
+                     & Img (S.Index + 1) & " (outside -R .. +R; drop --strict"
+                     & " to snap to the end level)");
+            end if;
+            Snapped := Snapped + Long_Long_Integer (Sn);
+            Total := Total + Long_Long_Integer (D);
+            if P <= 2 ** 62 then
+               if St > 0 then
+                  Append (L, (if Json then "," else " "));
+               end if;
+               Append (L, Img (FSQ.Pack (Idx (St * D .. St * D + D - 1),
+                                         Levels (0 .. D - 1))));
+            end if;
+         end loop;
+         HS := (Kind => Book_Files.FSQ, Steps => H.Steps, Dim => D,
+                Book_Id => 0, K => 0, Rm => Rm, Er => Er);
+         Book_Files.Encode_FSQ (HS, Levels (0 .. D - 1),
+                                Idx (0 .. H.Steps * D - 1), Buf_B, Last);
+         Write_File (To_String (Out_Path), Buf_B (0 .. Last));
+         if Json then
+            Put_Line ("{""op"":""fsq"",""status"":""OK"",""steps"":"
+                      & Img (H.Steps) & ",""dim"":" & Img (D)
+                      & ",""snapped"":" & Img (Snapped) & ",""values"":"
+                      & Img (Total) & ",""strict"":"
+                      & (if Strict then "true" else "false")
+                      & ",""packed"":"
+                      & (if P <= 2 ** 62 then "[" & To_String (L) & "]"
+                         else "null") & "}");
+         else
+            Put_Line ("fsq: OK steps=" & Img (H.Steps) & " dim=" & Img (D)
+                      & " snapped=" & Img (Snapped) & "/" & Img (Total)
+                      & " out=" & To_String (Out_Path));
+            if P <= 2 ** 62 then
+               Put_Line ("packed: " & To_String (L));
+            end if;
+         end if;
+      end;
+   end Do_Fsq;
+
+   procedure Do_Decode is
+      Path : constant String := (if Pos_N >= 1 then To_String (Pos (1)) else "");
+      Last : Stream_Element_Offset;
+      HS   : Book_Files.Sym_Info;
+      HB   : Book_Files.Book_Info;
+      Id   : Unsigned_32;
+      S    : Status;
+      H    : Header;
+      Msg_Last : Stream_Element_Offset;
+   begin
+      Need_Positionals (1);
+      if Length (Out_Path) = 0 then
+         Fail ("decode needs -o OUT.nlse");
+      end if;
+      Read_File (Path, Buf_A, Last);
+      Book_Files.Read_Sym_Header (Buf_A (0 .. Last), HS, S);
+      if S.Code /= Ok then
+         Fail (Path & ": " & Code_Name (S.Code) & " at byte " & Img (S.Index));
+      end if;
+      if HS.Steps * HS.Dim > Capacity then
+         Fail (Path & " has more values than this build's capacity");
+      end if;
+      case HS.Kind is
+         when Book_Files.VQ =>
+            Book_Files.Decode_VQ (Buf_A (0 .. Last), HS,
+                                  Symbols (0 .. HS.Steps - 1), S);
+            if S.Code /= Ok then
+               Fail (Path & ": " & Code_Name (S.Code)
+                     & (if S.Code = Bad_Symbol
+                        then " at step " & Img (S.Index + 1) else ""));
+            end if;
+            if Length (Book_Opt) = 0 then
+               Fail ("VQ symbols need --codebook CB.nlcb");
+            end if;
+            Load_Book (To_String (Book_Opt), HB, Id);
+            if Id /= HS.Book_Id or else HB.K /= HS.K or else HB.Dim /= HS.Dim
+            then
+               Fail ("symbols were made with codebook id " & Hex (HS.Book_Id)
+                     & ", but " & To_String (Book_Opt) & " has id " & Hex (Id));
+            end if;
+            Codebook.Decode (Store_B (0 .. HB.K * HB.Dim - 1), HB.Dim, HB.Ec,
+                             Symbols (0 .. HS.Steps - 1),
+                             Store_A (0 .. HS.Steps * HS.Dim - 1),
+                             Exps_A (0 .. HS.Steps - 1), S);
+            if S.Code /= Ok then
+               Fail (Path & ": " & Code_Name (S.Code) & " at step "
+                     & Img (S.Index + 1));
+            end if;
+         when Book_Files.FSQ =>
+            Book_Files.Decode_FSQ (Buf_A (0 .. Last), HS,
+                                   Levels (0 .. HS.Dim - 1),
+                                   Idx (0 .. HS.Steps * HS.Dim - 1), S);
+            if S.Code /= Ok then
+               Fail (Path & ": " & Code_Name (S.Code)
+                     & (if S.Code = Bad_Symbol
+                        then " at value " & Img (S.Index)
+                        elsif S.Code = Bad_Range
+                        then " at dim " & Img (S.Index + 1) else ""));
+            end if;
+            for St in 0 .. HS.Steps - 1 loop
+               FSQ.Dequantize (Idx (St * HS.Dim .. (St + 1) * HS.Dim - 1),
+                               Levels (0 .. HS.Dim - 1), HS.Rm, HS.Er,
+                               Store_A (St * HS.Dim .. (St + 1) * HS.Dim - 1),
+                               Exps_A (St));
+            end loop;
+      end case;
+      H.Dim := HS.Dim;
+      H.Steps := HS.Steps;
+      H.Tag := Tag_Value;
+      Encode (H, Exps_A (0 .. H.Steps - 1),
+              Store_A (0 .. H.Steps * H.Dim - 1), Buf_B, Msg_Last);
+      Write_File (To_String (Out_Path), Buf_B (0 .. Msg_Last));
+      if Json then
+         Put_Line ("{""op"":""decode"",""status"":""OK"",""kind"":"""
+                   & (if HS.Kind = Book_Files.VQ then "vq" else "fsq")
+                   & """,""steps"":" & Img (H.Steps) & ",""dim"":"
+                   & Img (H.Dim) & "}");
+      else
+         Put_Line ("decode: OK kind="
+                   & (if HS.Kind = Book_Files.VQ then "vq" else "fsq")
+                   & " steps=" & Img (H.Steps) & " dim=" & Img (H.Dim)
+                   & " out=" & To_String (Out_Path));
+      end if;
+   end Do_Decode;
+
+   procedure Do_Fidelity is
+      HA, HB : Header;
+      Worst  : Natural := 0;
+      Worst_W : Wide;
+      Sum_Err, Sum_Rel : Long_Float := 0.0;
+      L      : Unbounded_String;
+   begin
+      Need_Positionals (2);
+      Load_Message (To_String (Pos (1)), Buf_A, Store_A, Exps_A, HA);
+      Load_Message (To_String (Pos (2)), Buf_B, Store_B, Exps_B, HB);
+      if HA.Dim /= HB.Dim or else HA.Steps /= HB.Steps then
+         Fail ("shapes differ: " & Img (HA.Steps) & "x" & Img (HA.Dim)
+               & " and " & Img (HB.Steps) & "x" & Img (HB.Dim));
+      end if;
+      for St in 0 .. HA.Steps - 1 loop
+         declare
+            D  : constant Natural := HA.Dim;
+            A  : Mantissa_Array renames Store_A (St * D .. St * D + D - 1);
+            B  : Mantissa_Array renames Store_B (St * D .. St * D + D - 1);
+            W  : constant Wide := Sq_Distance (A, Exps_A (St), B, Exps_B (St));
+            Nn : constant Wide := Dot (A, Exps_A (St), A, Exps_A (St));
+            X  : constant Long_Float :=
+              Approx (Long_Long_Integer (W.Mant), Integer (W.Exp) - Frac_Bits);
+            Y  : constant Long_Float :=
+              Approx (Long_Long_Integer (Nn.Mant), Integer (Nn.Exp) - Frac_Bits);
+            Rel : constant Long_Float := (if Y > 0.0 then X / Y else 0.0);
+         begin
+            if St = 0 or else Compare (W, Worst_W) > 0 then
+               Worst := St;
+               Worst_W := W;
+            end if;
+            Sum_Err := Sum_Err + X;
+            Sum_Rel := Sum_Rel + Rel;
+            if Json then
+               if St > 0 then
+                  Append (L, ",");
+               end if;
+               Append (L, "{""step"":" & Img (St + 1) & ",""mant"":"
+                       & Img (Long_Long_Integer (W.Mant)) & ",""exp2"":"
+                       & Img (Integer (W.Exp) - Frac_Bits) & ",""sq_err"":"
+                       & Img (X) & ",""rel_sq_err"":" & Img (Rel) & "}");
+            else
+               Put_Line ("step " & Img (St + 1) & ": sq_err=" & Img (X)
+                         & " rel_sq_err=" & Img (Rel) & " exact="
+                         & Img (Long_Long_Integer (W.Mant)) & "*2^"
+                         & Img (Integer (W.Exp) - Frac_Bits));
+            end if;
+         end;
+      end loop;
+      declare
+         N    : constant Long_Float := Long_Float (HA.Steps);
+         Code_Text, Code_Json : Unbounded_String;
+      begin
+         if Length (Symbols_Opt) > 0 then
+            declare
+               Path : constant String := To_String (Symbols_Opt);
+               Last : Stream_Element_Offset;
+               HS   : Book_Files.Sym_Info;
+               S    : Status;
+               Used : Natural := 0;
+               Ent  : Long_Float := 0.0;
+               P    : Long_Float;
+            begin
+               Read_File (Path, Buf_B, Last);
+               Book_Files.Read_Sym_Header (Buf_B (0 .. Last), HS, S);
+               if S.Code /= Ok then
+                  Fail (Path & ": " & Code_Name (S.Code));
+               end if;
+               if HS.Kind /= Book_Files.VQ then
+                  Fail ("--symbols needs a VQ symbol file (code usage)");
+               end if;
+               Book_Files.Decode_VQ (Buf_B (0 .. Last), HS,
+                                     Symbols (0 .. HS.Steps - 1), S);
+               if S.Code /= Ok then
+                  Fail (Path & ": " & Code_Name (S.Code));
+               end if;
+               Codebook.Usage (Symbols (0 .. HS.Steps - 1), HS.K,
+                               Counts (0 .. HS.K - 1));
+               for C in 0 .. HS.K - 1 loop
+                  if Counts (C) > 0 then
+                     Used := Used + 1;
+                     P := Long_Float (Counts (C)) / Long_Float (HS.Steps);
+                     Ent := Ent - P * Ada.Numerics.Long_Elementary_Functions.Log (P);
+                  end if;
+               end loop;
+               P := Ada.Numerics.Long_Elementary_Functions.Exp (Ent);
+               Code_Text := To_Unbounded_String
+                 (" k=" & Img (HS.K) & " used=" & Img (Used) & " dead="
+                  & Img (HS.K - Used) & " perplexity=" & Img (P));
+               Code_Json := To_Unbounded_String
+                 (",""k"":" & Img (HS.K) & ",""used"":" & Img (Used)
+                  & ",""dead"":" & Img (HS.K - Used) & ",""perplexity"":"
+                  & Img (P));
+            end;
+         end if;
+         if Json then
+            Put_Line ("{""op"":""fidelity"",""steps"":" & Img (HA.Steps)
+                      & ",""dim"":" & Img (HA.Dim) & ",""mean_sq_err"":"
+                      & Img (Sum_Err / N) & ",""mean_rel_sq_err"":"
+                      & Img (Sum_Rel / N) & ",""worst_step"":"
+                      & Img (Worst + 1) & To_String (Code_Json)
+                      & ",""per_step"":[" & To_String (L) & "]}");
+         else
+            Put_Line ("fidelity: steps=" & Img (HA.Steps) & " dim="
+                      & Img (HA.Dim) & " mean_sq_err=" & Img (Sum_Err / N)
+                      & " mean_rel_sq_err=" & Img (Sum_Rel / N)
+                      & " worst_step=" & Img (Worst + 1)
+                      & To_String (Code_Text));
+         end if;
+      end;
+   end Do_Fidelity;
+
    procedure Usage is
    begin
       Put_Line ("usage:");
@@ -632,6 +1384,19 @@ procedure Neuralese_Cli is
       Put_Line ("  neuralese stats IN.nlse [--json]");
       Put_Line ("  neuralese dot A.nlse B.nlse [--step I] [--step-b J] [--json]");
       Put_Line ("  neuralese dist A.nlse B.nlse [--step I] [--step-b J] [--json]");
+      Put_Line ("  neuralese codebook import IN.npy|IN.nlse -o CB.nlcb"
+                & " [--dtype T] [--dim N] [--tag TEXT] [--json]");
+      Put_Line ("  neuralese codebook train IN... -o CB.nlcb --k K"
+                & " [--iters N] [--seed S] [--tag TEXT] [--json]");
+      Put_Line ("  neuralese codebook stats CB.nlcb [--json]");
+      Put_Line ("  neuralese encode IN.nlse --codebook CB.nlcb -o OUT.nlsy"
+                & " [--json]");
+      Put_Line ("  neuralese fsq IN.nlse --levels L[,L...] --range R"
+                & " [--strict] -o OUT.nlsy [--json]");
+      Put_Line ("  neuralese decode IN.nlsy [--codebook CB.nlcb] -o OUT.nlse"
+                & " [--json]");
+      Put_Line ("  neuralese fidelity ORIG.nlse BACK.nlse [--symbols S.nlsy]"
+                & " [--json]");
       Put_Line ("  neuralese --version | --help");
    end Usage;
 
@@ -660,6 +1425,16 @@ begin
          Do_Pair (Is_Dot => True);
       elsif C = "dist" then
          Do_Pair (Is_Dot => False);
+      elsif C = "codebook" then
+         Do_Codebook;
+      elsif C = "encode" then
+         Do_Encode;
+      elsif C = "decode" then
+         Do_Decode;
+      elsif C = "fsq" then
+         Do_Fsq;
+      elsif C = "fidelity" then
+         Do_Fidelity;
       else
          Fail ("unknown command: " & C);
       end if;

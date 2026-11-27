@@ -49,3 +49,48 @@ for s in range(steps):
 - **`.bin`**: raw little-endian values with `--dtype bf16|f16|f32|f64` and `--dim N`. The file size must be a whole number of rows.
 
 `neuralese export` writes `.npy` (bf16 as `<u2`) when the output name ends in `.npy`, otherwise raw `.bin`.
+
+# NLCB codebook format, version 1
+
+Defined by `src/neuralese-book_files.ads`. A codebook is `K` codes of `dim` mantissas with **one shared exponent** `E`.
+
+| Offset | Size | Field | Rule |
+| --- | --- | --- | --- |
+| 0 | 4 | magic | ASCII `NLCB` |
+| 4 | 2 | format version | u16, `1` |
+| 6 | 2 | flags | u16, `0` |
+| 8 | 16 | tag | free text, NUL padded |
+| 24 | 4 | K | u32, 1 .. 65,536 |
+| 28 | 4 | dim | u32, 1 .. 65,536 |
+| 32 | 2 | exponent `E` | i16, −160 .. 160 |
+| 34 | 2 | reserved | u16, `0` |
+| 36 | 4 × K × dim | codes | i32 mantissas, code after code |
+| end − 4 | 4 | CRC-32 | of every byte before it |
+
+The CRC-32 trailer is the **codebook id**. Symbol files store it, so `decode` refuses symbols made with another codebook.
+
+# NLSY symbol format, version 1
+
+| Offset | Size | Field | Rule |
+| --- | --- | --- | --- |
+| 0 | 4 | magic | ASCII `NLSY` |
+| 4 | 2 | format version | u16, `1` |
+| 6 | 2 | kind | u16: `1` VQ, `2` FSQ |
+| 8 | 4 | steps | u32, 1 .. 4,096 |
+| 12 | 4 | dim | u32, 1 .. 65,536 |
+| 16 | 4 | codebook id | u32 (VQ), `0` (FSQ) |
+| 20 | 4 | K | u32 (VQ), `0` (FSQ) |
+| 24 | 2 | range exponent | i16 (FSQ), `0` (VQ) |
+| 26 | 2 | reserved | u16, `0` |
+| 28 | 4 | range mantissa | i32 > 0 (FSQ), `0` (VQ) |
+| 32 | — | VQ payload | `steps` symbols, u16 each, every one below `K` |
+| 32 | — | FSQ payload | `dim` bytes holding levels − 1 (so 2 .. 256 levels), then `steps × dim` level bytes, each below its dimension's levels |
+| end − 4 | 4 | CRC-32 | of every byte before it |
+
+**FSQ rule.** With range `R = Rm × 2^(Er − 16)` and `L` levels, level `j` means `R × (2j − (L − 1)) / (L − 1)`. Encoding picks the nearest level exactly; a value on a boundary goes to the even level; a value outside [−R, R] snaps to the end level and is counted (`--strict`: error `SATURATED`). Decoding writes each level rounded half to even at the exponent of `R` normalised (mantissa above 2²⁹).
+
+**Reading errors** add `BAD_KIND`, `BAD_RANGE` (range ≤ 0, or a level count below 2) and `BAD_SYMBOL` (symbol not below `K`, or level byte not below its level count) to the NLSE codes above.
+
+# Codebook inputs
+
+`neuralese codebook import` and `codebook train` read `.npy`, raw `.bin` (with `--dtype` and `--dim`) or `.nlse` files; `train` takes several files of the same `dim` (up to 65,536 rows in total). All rows go onto one shared exponent, the largest row exponent: float rows are imported once straight at that exponent, `.nlse` rows are shifted to it; both round half to even once, and the report counts values that lost low bits.

@@ -3,7 +3,9 @@
 
 Standard library only (fractions, struct, zlib, random with a fixed seed).
 Writes .bin/.npy inputs in a temporary directory, runs the CLI, and checks
-import, stats, dot, dist and export bit for bit. Rounding is half to even
+import, stats, dot, dist and export bit for bit, and (item 3) codebook
+import/train (k-means), VQ encode/decode, FSQ, fidelity, with checks
+that deliberately broken rules would be caught. Rounding is half to even
 everywhere (Python's round() on a Fraction), as in docs/DESIGN.md.
 
 Usage: python3 tests/ref.py bin/neuralese
@@ -139,6 +141,291 @@ def npy_bytes(descr, shape, payload):
 
 
 PACK = {"bf16": "H", "f16": "H", "f32": "I", "f64": "Q"}
+
+
+# --- item 3: codebooks, VQ, FSQ, k-means, fidelity ------------------------
+M64 = 2**64 - 1
+
+
+def splitmix(state):
+    state = (state + 0x9E3779B97F4A7C15) & M64
+    z = state
+    z = ((z ^ (z >> 30)) * 0xBF58476D1CE4E5B9) & M64
+    z = ((z ^ (z >> 27)) * 0x94D049BB133111EB) & M64
+    return state, z ^ (z >> 31)
+
+
+def import_fixed(vals, e):
+    ms = [round(v / Fr(2) ** (e - FRAC)) for v in vals]
+    rounded = sum(1 for v, m in zip(vals, ms) if m * Fr(2) ** (e - FRAC) != v)
+    return ms, rounded
+
+
+def load_rows_floats(rows_vals):
+    """Shared exponent = largest per-row import exponent; one rounding."""
+    e = max(ref_import(r)[0] for r in rows_vals)
+    out, rounded = [], 0
+    for r in rows_vals:
+        ms, rd = import_fixed(r, e)
+        out.append(ms)
+        rounded += rd
+    return e, out, rounded
+
+
+def dist_key(code, ec, q, eq):
+    m, ex = ref_dist(code, ec, q, eq)
+    return Fr(m) * Fr(2) ** ex
+
+
+def ref_nearest(codes, ec, q, eq, lowest=True):
+    ds = [dist_key(c, ec, q, eq) for c in codes]
+    best = min(ds)
+    idx = [k for k, d in enumerate(ds) if d == best]
+    return idx[0] if lowest else idx[-1]
+
+
+def ref_kmeans(rows, e, k, iters, seed, mean=lambda s, n: round(Fr(s, n))):
+    n, st = len(rows), seed
+    perm = list(range(n))
+    codes = []
+    for i in range(k):
+        st, v = splitmix(st)
+        j = i + v % (n - i)
+        perm[i], perm[j] = perm[j], perm[i]
+        codes.append(list(rows[perm[i]]))
+    assign, empty = [0] * n, 0
+    for it in range(1, iters + 1):
+        changed = 0
+        for r in range(n):
+            s = ref_nearest(codes, e, rows[r], e)
+            if it == 1 or s != assign[r]:
+                changed += 1
+            assign[r] = s
+        if it > 1 and changed == 0:
+            break
+        empty = 0
+        for c in range(k):
+            mem = [rows[r] for r in range(n) if assign[r] == c]
+            if not mem:
+                empty += 1
+            else:
+                codes[c] = [mean(sum(col), len(mem)) for col in zip(*mem)]
+    return codes, it, changed, empty
+
+
+def ref_fsq(v, levels, r, half_even=True):
+    """Index of v (Fraction) among L levels on [-r, r]; (index, snapped)."""
+    if v > r:
+        return levels - 1, 1
+    if v < -r:
+        return 0, 1
+    x = (v + r) * (levels - 1) / (2 * r)
+    if half_even:
+        return round(x), 0
+    return int(x + Fr(1, 2)), 0      # deliberately wrong: half up
+
+
+def ref_dequant(j, levels, rm, er):
+    rn, en = rm, er
+    while rn * 2 <= 2**30 and en > EMIN:
+        rn, en = rn * 2, en - 1
+    return round(Fr(rn * (2 * j - (levels - 1)), levels - 1)), en
+
+
+def read_nlcb(path):
+    d = open(path, "rb").read()
+    check(d[:4] == b"NLCB" and struct.unpack_from("<HH", d, 4) == (1, 0), "nlcb magic")
+    k, dim = struct.unpack_from("<II", d, 24)
+    (e,) = struct.unpack_from("<h", d, 32)
+    check(len(d) == 36 + 4 * k * dim + 4, "nlcb length")
+    crc = struct.unpack_from("<I", d, len(d) - 4)[0]
+    check(crc == zlib.crc32(d[:-4]), "nlcb crc32 (zlib)")
+    flat = struct.unpack_from("<%di" % (k * dim), d, 36)
+    return e, [list(flat[i * dim:(i + 1) * dim]) for i in range(k)], crc
+
+
+def read_nlsy(path):
+    d = open(path, "rb").read()
+    check(d[:4] == b"NLSY" and struct.unpack_from("<H", d, 4)[0] == 1, "nlsy magic")
+    check(struct.unpack_from("<I", d, len(d) - 4)[0] == zlib.crc32(d[:-4]), "nlsy crc32")
+    kind, steps, dim, book, k = struct.unpack_from("<HIIII", d, 6)
+    (er,) = struct.unpack_from("<h", d, 24)
+    (rm,) = struct.unpack_from("<i", d, 28)
+    if kind == 1:
+        return dict(kind="vq", book=book, k=k,
+                    symbols=list(struct.unpack_from("<%dH" % steps, d, 32)))
+    lv = [b + 1 for b in d[32:32 + dim]]
+    idx = list(d[32 + dim:32 + dim + steps * dim])
+    return dict(kind="fsq", rm=rm, er=er, levels=lv,
+                idx=[idx[s * dim:(s + 1) * dim] for s in range(steps)])
+
+
+def item3(rnd, path):
+    f32 = lambda x: Fr(struct.unpack("<f", struct.pack("<f", x))[0])
+    dim = 8
+    # training data: 5 clusters, f32 .npy
+    centres = [[rnd.gauss(0, 4) for _ in range(dim)] for _ in range(5)]
+    train = [[f32(c + rnd.gauss(0, 0.3)) for c in centres[i % 5]] for i in range(120)]
+    def save_npy(name, rows):
+        flat = [float(v) for r in rows for v in r]
+        open(path(name), "wb").write(npy_bytes("<f4", (len(rows), dim),
+                                               struct.pack("<%df" % len(flat), *flat)))
+    save_npy("train.npy", train)
+    e_tr, rows_tr, rd_tr = load_rows_floats(train)
+    broken = {}
+
+    # k-means: two seeds, compared with the reference trainer
+    books = {}
+    for seed in (11, 12345):
+        out = path("cb%d.nlcb" % seed)
+        j = json.loads(run("codebook", "train", path("train.npy"), "-o", out, "--k", "6",
+                           "--iters", "30", "--seed", str(seed), "--json").stdout)
+        codes, it, changed, empty = ref_kmeans(rows_tr, e_tr, 6, 30, seed)
+        e, got, crc = read_nlcb(out)
+        check(e == e_tr and got == codes, "k-means codebook seed %d" % seed)
+        check((j["iters"], j["moved_last"], j["empty"], j["rows"], j["rounded"])
+              == (it, changed, empty, 120, rd_tr), "k-means report seed %d" % seed)
+        check(j["id"] == "%08x" % crc, "codebook id seed %d" % seed)
+        books[seed] = (e, got, crc)
+        bad = ref_kmeans(rows_tr, e_tr, 6, 30, seed, mean=lambda s, n: s // n)[0]
+        broken.setdefault("k-means mean floors instead of half-even", []).append(bad != got)
+    check(books[11][1] != books[12345][1], "seeds give different books")
+    j2 = run("codebook", "train", path("train.npy"), "-o", path("again.nlcb"), "--k", "6",
+             "--iters", "30", "--seed", "11")
+    check(open(path("again.nlcb"), "rb").read() == open(path("cb11.nlcb"), "rb").read(),
+          "same seed, same file")
+
+    # codebook import with duplicate rows (ties) from .npy
+    base = [[f32(rnd.gauss(0, 2)) for _ in range(dim)] for _ in range(3)]
+    book_rows = [base[0], base[1], base[0], base[2], base[1]]
+    save_npy("book.npy", book_rows)
+    j = json.loads(run("codebook", "import", path("book.npy"), "-o", path("dup.nlcb"),
+                       "--json").stdout)
+    e_b, rows_b, rd_b = load_rows_floats(book_rows)
+    e, got, crc = read_nlcb(path("dup.nlcb"))
+    check((e, got) == (e_b, rows_b) and j["rounded"] == rd_b, "codebook import exact")
+
+    # codebook import from an .nlse message (rows rescaled to the top exponent)
+    msg_rows = [[f32(rnd.gauss(0, 10 ** rnd.randint(-3, 3))) for _ in range(dim)]
+                for _ in range(6)]
+    save_npy("msgsrc.npy", msg_rows)
+    run("import", path("msgsrc.npy"), "-o", path("src.nlse"))
+    _, _, _, srows = read_nlse(path("src.nlse"))
+    top = max(e for e, _ in srows)
+    want = [[rshift(m, top - e) for m in ms] for e, ms in srows]
+    rd = sum(1 for e, ms in srows for m in ms if m != 0 and m % 2 ** (top - e) != 0)
+    j = json.loads(run("codebook", "import", path("src.nlse"), "-o", path("fromnlse.nlcb"),
+                       "--json").stdout)
+    e, got, _ = read_nlcb(path("fromnlse.nlcb"))
+    check((e, got) == (top, want) and j["rounded"] == rd, "codebook import from .nlse")
+
+    # VQ encode / decode / fidelity: queries hit duplicates and the trained books
+    q_rows = [base[0], base[1], base[2]] + [[f32(rnd.gauss(0, 4)) for _ in range(dim)]
+                                            for _ in range(9)]
+    save_npy("q.npy", q_rows)
+    run("import", path("q.npy"), "-o", path("q.nlse"))
+    _, _, _, qrows = read_nlse(path("q.nlse"))
+    vq_cases = 0
+    for name, (eb, cb, crc) in (("dup", (e_b, rows_b, read_nlcb(path("dup.nlcb"))[2])),
+                                ("k11", books[11]), ("k12345", books[12345])):
+        cbf = path(name + ".nlcb") if name == "dup" else path("cb%s.nlcb" % name[1:])
+        cbf = path("dup.nlcb") if name == "dup" else cbf
+        j = json.loads(run("encode", path("q.nlse"), "--codebook", cbf, "-o",
+                           path(name + ".nlsy"), "--json").stdout)
+        want = [ref_nearest(cb, eb, ms, e) for e, ms in qrows]
+        check(j["symbols"] == want, "vq symbols " + name)
+        sy = read_nlsy(path(name + ".nlsy"))
+        check(sy["symbols"] == want and sy["book"] == crc and sy["k"] == len(cb),
+              "nlsy vq file " + name)
+        hi = [ref_nearest(cb, eb, ms, e, lowest=False) for e, ms in qrows]
+        broken.setdefault("VQ ties go to the highest index", []).append(hi != j["symbols"])
+        run("decode", path(name + ".nlsy"), "--codebook", cbf, "-o", path(name + "b.nlse"))
+        _, _, _, back = read_nlse(path(name + "b.nlse"))
+        check(back == [(eb, cb[s]) for s in want], "vq decode " + name)
+        f = json.loads(run("fidelity", path("q.nlse"), path(name + "b.nlse"), "--symbols",
+                           path(name + ".nlsy"), "--json").stdout)
+        errs = [ref_dist(a, ea, b, ebb) for (ea, a), (ebb, b) in zip(qrows, back)]
+        check([(s["mant"], s["exp2"]) for s in f["per_step"]]
+              == [(m, x - FRAC) for m, x in errs], "fidelity exact errors " + name)
+        keys = [Fr(m) * Fr(2) ** x for m, x in errs]
+        check(f["worst_step"] == keys.index(max(keys)) + 1, "fidelity worst step " + name)
+        cnt = [want.count(c) for c in range(len(cb))]
+        used = sum(1 for c in cnt if c)
+        import math
+        ppl = math.exp(-sum(c / len(want) * math.log(c / len(want)) for c in cnt if c))
+        check(f["used"] == used and f["dead"] == len(cb) - used
+              and abs(f["perplexity"] - ppl) < 1e-6 * ppl, "code usage " + name)
+        vq_cases += len(want)
+    p = run("decode", path("dup.nlsy"), "--codebook", path("cb11.nlcb"), "-o",
+            path("x.nlse"), ok=False)
+    check(p.returncode == 1 and "codebook id" in p.stderr, "wrong codebook refused")
+    print("ref.py vq: %d symbols, 3 codebooks (k-means x2, duplicates), decode, fidelity"
+          % vq_cases)
+
+    # FSQ: per-dim levels, exact ties at boundaries, snapping, strict
+    r_text = "2.5"
+    r = Fr(r_text)
+    er, (rm,), _, _ = ref_import([r])
+    ties = [-r / 2, r / 2, Fr(0), r, -r, r * 3, -r * 2, Fr(1, 3)]   # L=3 ties at +-r/2
+    f_rows = [ties] + [[f32(rnd.gauss(0, 2)) for _ in range(dim)] for _ in range(7)]
+    save_npy("f.npy", [[f32(float(v)) for v in row] for row in f_rows])
+    run("import", path("f.npy"), "-o", path("f.nlse"))
+    _, _, _, frows = read_nlse(path("f.nlse"))
+    fsq_n = 0
+    for levels in ([3] * dim, [8, 5, 5, 5, 3, 4, 256, 2]):
+        lv = ",".join(map(str, levels))
+        p = run("fsq", path("f.nlse"), "--levels", lv, "--range", r_text, "-o",
+                path("f.nlsy"), "--json")
+        j = json.loads(p.stdout)
+        idx, snapped, idx_up = [], 0, []
+        for e, ms in frows:
+            row, row_up = [], []
+            for m, L in zip(ms, levels):
+                v = Fr(m) * Fr(2) ** (e - FRAC)
+                i, s = ref_fsq(v, L, r)
+                row.append(i)
+                row_up.append(ref_fsq(v, L, r, half_even=False)[0])
+                snapped += s
+            idx.append(row)
+            idx_up.append(row_up)
+        sy = read_nlsy(path("f.nlsy"))
+        check(sy["idx"] == idx and sy["levels"] == levels and (sy["rm"], sy["er"]) == (rm, er),
+              "fsq indices " + lv)
+        check(j["snapped"] == snapped, "fsq snapped count " + lv)
+        packed = []
+        for row in idx:
+            pk, radix = 0, 1
+            for i, L in zip(row, levels):
+                pk += i * radix
+                radix *= L
+            packed.append(pk)
+        check(j["packed"] == packed, "fsq packed symbols " + lv)
+        broken.setdefault("FSQ rounds ties up instead of to even", []).append(idx_up != idx)
+        run("decode", path("f.nlsy"), "-o", path("fb.nlse"))
+        _, _, _, back = read_nlse(path("fb.nlse"))
+        want = []
+        for row in idx:
+            vals = [ref_dequant(i, L, rm, er) for i, L in zip(row, levels)]
+            want.append((vals[0][1], [m for m, _ in vals]))
+        check(back == want, "fsq decode " + lv)
+        fsq_n += len(idx) * dim
+        p = run("fsq", path("f.nlse"), "--levels", lv, "--range", r_text, "--strict",
+                "-o", path("fs.nlsy"), ok=False)
+        check(p.returncode == 1 and "SATURATED at step 1 element 6" in p.stderr
+              and not os.path.exists(path("fs.nlsy")), "fsq --strict " + lv)
+    p = run("fsq", path("f.nlse"), "--levels", "3,3", "--range", "1", "-o",
+            path("z.nlsy"), ok=False)
+    check(p.returncode == 1 and "--levels needs" in p.stderr, "fsq levels count")
+    print("ref.py fsq: %d indices, ties at boundaries, snapping, --strict" % fsq_n)
+
+    # sensitivity: each deliberately broken rule must disagree with the CLI
+    found = 0
+    for rule, hits in broken.items():
+        ok = any(hits)
+        found += ok
+        check(ok, "sensitivity: suite would catch: " + rule)
+    print("ref.py sensitivity: %d/%d broken rules detected (%s)"
+          % (found, len(broken), "; ".join(broken)))
 
 
 def main():
@@ -292,6 +579,8 @@ def main():
     p = run("stats", path("bad.nlse"), ok=False)
     check(p.returncode == 1 and "BAD_CHECKSUM" in p.stderr, "corrupt message detected")
     print("ref.py errors: NaN, Inf, out of range, <u2 without --dtype, bad checksum")
+
+    item3(rnd, path)
 
     print("ref.py: %d checks, %d failures" % (checks, failures))
     return 1 if failures else 0

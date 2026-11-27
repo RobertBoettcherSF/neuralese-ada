@@ -6,6 +6,9 @@ with Cli_Capacity;
 with Neuralese;
 with Neuralese.Scaled;  use Neuralese.Scaled;
 with Neuralese.Floats;  use Neuralese.Floats;
+with Neuralese.Codebook; use Neuralese.Codebook;
+with Neuralese.FSQ;      use Neuralese.FSQ;
+with Neuralese.KMeans;   use Neuralese.KMeans;
 
 package Cli_Buffers is
 
@@ -24,5 +27,16 @@ package Cli_Buffers is
    Exps_B  : Exponent_Array (0 .. Neuralese.Max_Steps - 1);
    Row     : Bits_Array (0 .. Neuralese.Max_Dim - 1);
    Row_Out : Stream_Element_Array (0 .. 8 * Neuralese.Max_Dim - 1);
+
+
+   --  Item 3: symbols, FSQ levels, k-means work arrays.
+   Train_Rows : constant := 65_536;
+   Symbols : Symbol_Array (0 .. Neuralese.Max_Steps - 1);
+   Counts  : Count_Array (0 .. Neuralese.Max_Codes - 1);
+   Assign  : Symbol_Array (0 .. Train_Rows - 1);
+   Perm    : Count_Array (0 .. Train_Rows - 1);
+   Sums    : Sum_Array (0 .. Neuralese.Max_Dim - 1);
+   Levels  : Level_Count_Array (0 .. Neuralese.Max_Dim - 1);
+   Idx     : Level_Array (0 .. Capacity - 1);
 
 end Cli_Buffers;

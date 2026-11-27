@@ -53,4 +53,22 @@ is
                      = Long_Long_Integer (M'Old (I))
                        * 2 ** Natural (Integer (E'Old) - Integer (E)));
 
+   --  N / D, rounded half to even (exact rational rounding).
+   function Div_Round_Even
+     (N : Shift_Operand; D : Positive) return Long_Long_Integer
+   with
+     Post =>
+       abs Div_Round_Even'Result <= abs N
+       and then (if D = 1 then Div_Round_Even'Result = N);
+
+   --  Move M from exponent From to the larger or equal exponent To:
+   --  every mantissa shifts right by To - From, half to even. Changed
+   --  counts the elements whose value changed (low bits rounded away).
+   procedure Rescale
+     (M : in out Mantissa_Array; From, To : Exponent; Changed : out Natural)
+   with
+     Pre  => To >= From,
+     Post => Changed <= M'Length
+             and then (if To = From then Changed = 0);
+
 end Neuralese.Scaled;

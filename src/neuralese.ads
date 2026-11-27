@@ -7,7 +7,7 @@ package Neuralese
   with Pure
 is
 
-   Version : constant String := "0.2";
+   Version : constant String := "0.3";
 
    --  Size bounds (run-time sizes must stay within these).
    Max_Dim   : constant := 65_536;
@@ -63,7 +63,11 @@ is
       Bad_Length,         --  message: byte length does not match the header
       Bad_Checksum,       --  message: CRC-32 mismatch
       Bad_Exponent,       --  message: step exponent out of range
-      Bad_Mantissa);      --  message: mantissa out of range
+      Bad_Mantissa,       --  message: mantissa out of range
+      Saturated,          --  FSQ --strict: value outside the range
+      Bad_Symbol,         --  symbols: index not below its level or K
+      Bad_Kind,           --  symbols: unknown kind
+      Bad_Range);         --  FSQ: range not positive, or levels invalid
 
    type Status is record
       Code  : Status_Code := Ok;

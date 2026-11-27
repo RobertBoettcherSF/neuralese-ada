@@ -32,8 +32,18 @@ package body Neuralese.Vectors is
       Diff : Long_Long_Integer;
    begin
       for K in 0 .. A'Length - 1 loop
-         Diff := Shift_Right_Even (Long_Long_Integer (A (A'First + K)), SA)
-               - Shift_Right_Even (Long_Long_Integer (B (B'First + K)), SB);
+         --  At most one side is shifted (the other has the top exponent);
+         --  a shift by 0 is skipped, it would return its operand.
+         if SA = 0 and then SB = 0 then
+            Diff := Long_Long_Integer (A (A'First + K))
+                  - Long_Long_Integer (B (B'First + K));
+         elsif SA = 0 then
+            Diff := Long_Long_Integer (A (A'First + K))
+                  - Shift_Right_Even (Long_Long_Integer (B (B'First + K)), SB);
+         else
+            Diff := Shift_Right_Even (Long_Long_Integer (A (A'First + K)), SA)
+                  - Long_Long_Integer (B (B'First + K));
+         end if;
          pragma Assert (abs Diff <= 2 ** 31);
          Sum := Sum + Shift_Right_Even (Diff * Diff, Frac_Bits);
          pragma Loop_Invariant

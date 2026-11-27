@@ -1,5 +1,5 @@
 --  Smoke run with contracts on (-gnata): calls every library unit and
---  checks the item 2 cases (docs/DESIGN.md, section 7). Prints one line
+--  checks the item 2 and item 3 cases (docs/DESIGN.md, section 7). Prints one line
 --  per group and "smoke: PASS" only when every check holds.
 
 with Ada.Command_Line;
@@ -11,6 +11,7 @@ with Neuralese.Floats;   use Neuralese.Floats;
 with Neuralese.Messages; use Neuralese.Messages;
 with Neuralese.Scaled;   use Neuralese.Scaled;
 with Neuralese.Vectors;  use Neuralese.Vectors;
+with Item3_Tests;
 
 procedure Smoke is
 
@@ -385,7 +386,7 @@ procedure Smoke is
    end Test_Messages;
 
 begin
-   pragma Assert (Version = "0.2");
+   pragma Assert (Version = "0.3");
    Test_Rounding;
    Exhaustive (BF16, "bf16");
    Exhaustive (F16, "f16");
@@ -394,6 +395,7 @@ begin
    Test_Exponents;
    Test_Worst_Case;
    Test_Messages;
+   Item3_Tests.Run (Checks, Failures);
    Put_Line ("checks:" & Natural'Image (Checks) & ", failures:"
              & Natural'Image (Failures));
    if Failures = 0 then
