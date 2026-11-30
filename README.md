@@ -6,7 +6,9 @@ Plain Ada tools for **neuralese**: the dense vectors AI models use when they rea
 
 The code is Plain Ada with contracts (`Pre`/`Post`, ranged types, `pragma Assert`), so SPARK can prove it later without a rewrite. There are no SPARK proofs yet; they wait until features are frozen. No model or weights are bundled.
 
-**Status: v0.3, item 3.** Real hidden-state dumps can be imported, inspected, compared, exported, and quantised to symbols and back:
+**Read the design online:** https://robertboettchersf.github.io/neuralese-ada/
+
+**What works today (v0.3).** Real hidden-state dumps can be imported, inspected, compared, exported, and quantised to symbols and back:
 
 - `Neuralese.Scaled`: block floating point (Q16.16 mantissas, one power-of-two exponent per vector), exact comparison, rounding half to even.
 - `Neuralese.Floats`: exact bit-level import and export of bf16, f16, f32 and f64. Rare huge activations (up to about 3.4 × 10³⁸) are accepted. NaN and Inf are errors naming the element, and the report counts values that lost low bits or became 0.
@@ -18,11 +20,12 @@ The code is Plain Ada with contracts (`Pre`/`Post`, ranged types, `pragma Assert
 - `Neuralese.Book_Files`: `.nlcb` codebooks and `.nlsy` symbol files, with CRC-32 and a codebook id.
 
 - Design document: [docs/DESIGN.md](docs/DESIGN.md), also on the web at <https://robertboettchersf.github.io/neuralese-ada/>
+- How to build a release zip and check it: [docs/LOCAL-ZIP.md](docs/LOCAL-ZIP.md)
 - Papers are cited by arXiv id and paraphrased; no paper text is copied.
 
 ## Commands
 
-Run these from the repository root on a fresh clone. They use GNAT and gprbuild from `/usr/bin` (GNAT 12.3 on Robert's laptop; GNAT 14 also works). There is no Alire crate and no toolchain download.
+Run these from the repository root on a fresh clone. They use GNAT and gprbuild from `/usr/bin` (tested with GNAT 12.3; GNAT 14 also works). There is no Alire crate and no toolchain download.
 
 Build the CLI into `bin/neuralese`:
 
@@ -104,7 +107,7 @@ FSQ with 8 levels per dimension on −3 .. 3 (or one level count per dimension, 
 ./bin/neuralese decode hidden-fsq.nlsy -o back-fsq.nlse
 ```
 
-Speed: contracts stay on in every native build (D-003), so training is not fast. 4,096 rows × 768 dims × 256 codes takes about 20 seconds per iteration on the build box.
+Speed: contracts stay on in every native build, so training is not fast. 4,096 rows × 768 dims × 256 codes takes about 20 seconds per iteration on a test machine.
 
 Export back to a float type (`.npy` or raw `.bin`, by the output name):
 
@@ -138,26 +141,6 @@ Remove build output and `results.txt`:
 make clean
 ```
 
-Build the local zip (needs `zip`). It writes `zips/neuralese-ada-v0.3.zip` while `VERSION` is `0.3`, and the zip extracts to `neuralese-ada-v0.3/`:
-
-```
-make zip
-```
-
-## Local zip
-
-Unpack the zip, then run one command per step:
-
-```
-cd neuralese-ada-v0.3
-```
-
-```
-make test
-```
-
-Upload the `results.txt` that this writes. It starts with `name`, `version`, `command`, `gnat` and `libgnat: static`, then one line per smoke group and `smoke: PASS`, the two CLI checks, the `ref.py` lines, and ends with `summary: PASS`.
-
 ## Layout
 
 ```
@@ -176,6 +159,6 @@ VERSION                  X.Y used by the zip and the stamp
 
 ## Credit and AI use
 
-This repository, including this README, the design document and the code, was written by an AI assistant (Grok Bot) for Robert Boettcher, following his plan and his Go. It is not Robert's own wording.
+This repository, including this README, the design document and the code, was written by an AI assistant (Grok Bot) for Robert Boettcher, following his plan. It is not Robert's own wording.
 
 MIT License, © 2026 Robert Boettcher.
