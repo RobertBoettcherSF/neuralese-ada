@@ -1,0 +1,190 @@
+<!doctype html><html lang="en-GB"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>neuralese-ada papers</title><style>body{font-family:-apple-system,system-ui,sans-serif;max-width:46rem;margin:0 auto;padding:1rem;line-height:1.5;font-size:16px;color:#222}
+h1{font-size:1.5rem}h2{font-size:1.2rem;margin-top:1.6rem;border-bottom:1px solid #ddd}
+table{border-collapse:collapse;font-size:.82rem;display:block;overflow-x:auto}
+th,td{border:1px solid #ccc;padding:.3rem .4rem;vertical-align:top}th{background:#f3f3f3}
+code{background:#f5f5f5;padding:0 .2rem;border-radius:3px;font-size:.9em}a{color:#0645ad}
+.stamp{font:12px ui-monospace,monospace;color:#666;margin-top:2rem;border-top:1px solid #ddd;padding-top:.5rem}
+@media (prefers-color-scheme:dark){body{background:#111;color:#ddd}th{background:#222}code{background:#222}a{color:#8ab4f8}}</style></head><body><h1>neuralese-ada — papers</h1>
+<p>Written by an AI assistant (Grok Bot) for Robert Boettcher. Moved here from <a href="index.html">DESIGN.md</a> section 2 in v0.4 (D-021 size cap). Ids checked against the arXiv API (2026-11-27; 1909.03368 and 2310.06824 on 2026-12-09). Summaries are paraphrases, not quotations. Priority: <strong>A</strong> first items, <strong>B</strong> later, <strong>C</strong> background.</p>
+<table>
+<thead>
+<tr>
+<th>arXiv</th>
+<th>Title (short)</th>
+<th>Year</th>
+<th>Tool it implies for us</th>
+<th>Pri</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="https://arxiv.org/abs/1704.06960">1704.06960</a></td>
+<td>Translating Neuralese (Andreas, Dragan, Klein)</td>
+<td>2017</td>
+<td>Translate a message by matching the beliefs it causes in a listener, not by co-occurrence: <code>Translate</code></td>
+<td>A</td>
+</tr>
+<tr>
+<td><a href="https://arxiv.org/abs/2412.06769">2412.06769</a></td>
+<td>Coconut: reasoning in a continuous latent space (Hao)</td>
+<td>2024</td>
+<td>The last hidden state is fed back as the next input: <code>Loop</code> trace and replay</td>
+<td>A</td>
+</tr>
+<tr>
+<td><a href="https://arxiv.org/abs/2502.05171">2502.05171</a></td>
+<td>Recurrent-depth latent reasoning (Geiping)</td>
+<td>2025</td>
+<td>A block iterated many times at test time: <code>Loop</code> with step limit and convergence check</td>
+<td>A</td>
+</tr>
+<tr>
+<td><a href="https://arxiv.org/abs/2502.21074">2502.21074</a></td>
+<td>CODI: CoT compressed into continuous space (Shen)</td>
+<td>2025</td>
+<td>Few continuous thoughts stand in for a text chain: <code>Messages</code> with step sequences</td>
+<td>B</td>
+</tr>
+<tr>
+<td><a href="https://arxiv.org/abs/2505.15778">2505.15778</a></td>
+<td>Soft Thinking (Zhang)</td>
+<td>2025</td>
+<td>A probability-weighted mix of token embeddings as one "soft token": <code>Vectors.Mix</code></td>
+<td>A</td>
+</tr>
+<tr>
+<td><a href="https://arxiv.org/abs/1711.00937">1711.00937</a></td>
+<td>VQ-VAE (van den Oord)</td>
+<td>2017</td>
+<td>Nearest-code vector quantisation: <code>Codebook</code></td>
+<td>A</td>
+</tr>
+<tr>
+<td><a href="https://arxiv.org/abs/2309.15505">2309.15505</a></td>
+<td>Finite Scalar Quantization (Mentzer)</td>
+<td>2023</td>
+<td>Per-dimension rounding to a few levels, no table: <code>Codebook.FSQ</code>, scales to 8192 dims</td>
+<td>A</td>
+</tr>
+<tr>
+<td><a href="https://arxiv.org/abs/1905.12322">1905.12322</a></td>
+<td>A study of bfloat16 (Kalamkar)</td>
+<td>2019</td>
+<td>Real dumps are bf16/f32: exact bit-level import and export: <code>Fixed</code></td>
+<td>A</td>
+</tr>
+<tr>
+<td><a href="https://arxiv.org/abs/1605.06676">1605.06676</a></td>
+<td>Learning to communicate, DIAL/RIAL (Foerster)</td>
+<td>2016</td>
+<td>Learned message channel between agents: <code>Messages</code> wire format</td>
+<td>B</td>
+</tr>
+<tr>
+<td><a href="https://arxiv.org/abs/1605.07736">1605.07736</a></td>
+<td>CommNet (Sukhbaatar)</td>
+<td>2016</td>
+<td>Agents pool continuous messages each step: <code>Vectors.Mean</code>, <code>Game</code></td>
+<td>B</td>
+</tr>
+<tr>
+<td><a href="https://arxiv.org/abs/1612.07182">1612.07182</a></td>
+<td>Multi-agent cooperation and emergent language (Lazaridou)</td>
+<td>2016</td>
+<td>Referential game, speaker and listener: <code>Game</code></td>
+<td>B</td>
+</tr>
+<tr>
+<td><a href="https://arxiv.org/abs/1706.08502">1706.08502</a></td>
+<td>Language does not emerge "naturally" (Kottur)</td>
+<td>2017</td>
+<td>Emergent codes are often not compositional: a compositionality score in <code>Game</code></td>
+<td>B</td>
+</tr>
+<tr>
+<td><a href="https://arxiv.org/abs/1710.06922">1710.06922</a></td>
+<td>Emergent translation in multi-agent communication (Lee)</td>
+<td>2017</td>
+<td>Translation grounded in a shared task: second test case for <code>Translate</code></td>
+<td>B</td>
+</tr>
+<tr>
+<td><a href="https://arxiv.org/abs/2511.20639">2511.20639</a></td>
+<td>LatentMAS: latent collaboration (Zou)</td>
+<td>2025</td>
+<td>Agents share hidden states instead of text: <code>Messages</code> headers carry model id, layer, dim</td>
+<td>B</td>
+</tr>
+<tr>
+<td><a href="https://arxiv.org/abs/1610.01644">1610.01644</a></td>
+<td>Linear classifier probes (Alain, Bengio)</td>
+<td>2016</td>
+<td>Integer linear probe on a vector: <code>Probe</code></td>
+<td>A</td>
+</tr>
+<tr>
+<td><a href="https://arxiv.org/abs/2303.08112">2303.08112</a></td>
+<td>Tuned Lens (Belrose)</td>
+<td>2023</td>
+<td>Hidden state to top-k vocabulary ids, optional affine translator: <code>Lens</code></td>
+<td>A</td>
+</tr>
+<tr>
+<td><a href="https://arxiv.org/abs/1909.03368">1909.03368</a></td>
+<td>Designing and interpreting probes with control tasks (Hewitt, Liang)</td>
+<td>2019</td>
+<td>A probe must beat a control with shuffled labels; report selectivity: <code>probe train --controls</code></td>
+<td>A</td>
+</tr>
+<tr>
+<td><a href="https://arxiv.org/abs/2310.06824">2310.06824</a></td>
+<td>The geometry of truth (Marks, Tegmark)</td>
+<td>2023</td>
+<td>Difference-of-means ("mass-mean") probes are simple and often generalise: <code>probe train --kind mean</code></td>
+<td>A</td>
+</tr>
+<tr>
+<td><a href="https://arxiv.org/abs/2309.08600">2309.08600</a></td>
+<td>Sparse autoencoder features (Cunningham)</td>
+<td>2023</td>
+<td>Encode a vector into sparse features (ReLU of an affine map, top-k): <code>Probe.SAE</code></td>
+<td>B</td>
+</tr>
+<tr>
+<td><a href="https://arxiv.org/abs/2404.15758">2404.15758</a></td>
+<td>Let's think dot by dot (Pfau)</td>
+<td>2024</td>
+<td>Hidden computation in filler tokens: <code>Monitor</code> must not trust visible text alone</td>
+<td>B</td>
+</tr>
+<tr>
+<td><a href="https://arxiv.org/abs/2604.04902">2604.04902</a></td>
+<td>Are latent reasoning models easily interpretable? (Dilgren)</td>
+<td>2026</td>
+<td>Latent steps often decode to the expected trace: <code>Lens</code> + <code>Monitor</code></td>
+<td>A</td>
+</tr>
+<tr>
+<td><a href="https://arxiv.org/abs/2606.12689">2606.12689</a></td>
+<td>Observable patterns are not explanations (Aswal)</td>
+<td>2026</td>
+<td>Decodability is not causation; use ablation with controls: <code>Monitor.Ablate</code></td>
+<td>A</td>
+</tr>
+<tr>
+<td><a href="https://arxiv.org/abs/2507.11473">2507.11473</a></td>
+<td>CoT monitorability (Korbak et al.)</td>
+<td>2025</td>
+<td>Monitoring is fragile once reasoning leaves text: why <code>Monitor</code> exists</td>
+<td>B</td>
+</tr>
+<tr>
+<td><a href="https://arxiv.org/abs/2507.06203">2507.06203</a></td>
+<td>Survey on latent reasoning (Zhu)</td>
+<td>2025</td>
+<td>Loop taxonomy</td>
+<td>C</td>
+</tr>
+</tbody>
+</table>
+<p>Overlap: arxiv-ada's BitNet, KIVI and interval-bound candidates are not duplicated here. ai-island could later let agents talk through <code>Messages</code>.</p><p class="stamp" id="stamp">v0.4 b20261209-1458 c4b4cd0</p></body></html>

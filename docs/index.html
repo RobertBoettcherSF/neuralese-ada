@@ -5,182 +5,14 @@ th,td{border:1px solid #ccc;padding:.3rem .4rem;vertical-align:top}th{background
 code{background:#f5f5f5;padding:0 .2rem;border-radius:3px;font-size:.9em}a{color:#0645ad}
 .stamp{font:12px ui-monospace,monospace;color:#666;margin-top:2rem;border-top:1px solid #ddd;padding-top:.5rem}
 @media (prefers-color-scheme:dark){body{background:#111;color:#ddd}th{background:#222}code{background:#222}a{color:#8ab4f8}}</style></head><body><h1>neuralese-ada — design</h1>
-<p>Draft 0.4, 2026-11-27. Written by an AI assistant (Grok Bot) for Robert Boettcher; not Robert's own wording. Paper summaries are paraphrases, not quotations. Items 1–3 have Robert's Go (2026-11-27); each later item waits for its own Go (D-010). Why the repo exists: <a href="thesis.html">THESIS.md</a>.</p>
+<p>Draft 0.5, 2026-12-09 (first draft 2026-11-27). Written by an AI assistant (Grok Bot) for Robert Boettcher; not Robert's own wording. Paper summaries are paraphrases, not quotations. Items 1–3 have Robert's Go (2026-11-27), item 5 on 2026-12-09; item 4 is deferred; each later item waits for its own Go (D-010). Why the repo exists: <a href="thesis.html">THESIS.md</a>.</p>
 <h2>1. Purpose and audience</h2>
 <p>"Neuralese" is the dense vector language models use when they reason or talk without words: agent messages, continuous thoughts fed back as inputs, hidden states shared between models. It is rich but hard to check, translate or monitor.</p>
 <p>neuralese-ada gives <strong>human and machine-born coders</strong> small, exact tools for handling such vectors: import them from real model dumps, measure them, quantise them to symbols and back, serialise them, translate them, probe them, and audit latent reasoning loops. Every tool is Plain Ada with contracts (D-014, D-001), so SPARK can later prove it without a refactor (D-008). Results are deterministic and bit-identical on every machine.</p>
 <p>No model or weights are bundled; toy agents and stand-ins are labelled as not real models (PRACTICES).</p>
 <p>Repo: <code>RobertBoettcherSF/neuralese-ada</code>, public, MIT. Delivery: a terminal tool plus a browser page on GitHub Pages, tested through a commit-pinned githack link (INSTRUCTIONS, Delivery).</p>
 <h2>2. Paper survey</h2>
-<p>Ids checked against the arXiv API, 2026-11-27. Priority: <strong>A</strong> first items, <strong>B</strong> later, <strong>C</strong> background.</p>
-<table>
-<thead>
-<tr>
-<th>arXiv</th>
-<th>Title (short)</th>
-<th>Year</th>
-<th>Tool it implies for us</th>
-<th>Pri</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><a href="https://arxiv.org/abs/1704.06960">1704.06960</a></td>
-<td>Translating Neuralese (Andreas, Dragan, Klein)</td>
-<td>2017</td>
-<td>Translate a message by matching the beliefs it causes in a listener, not by co-occurrence: <code>Translate</code></td>
-<td>A</td>
-</tr>
-<tr>
-<td><a href="https://arxiv.org/abs/2412.06769">2412.06769</a></td>
-<td>Coconut: reasoning in a continuous latent space (Hao)</td>
-<td>2024</td>
-<td>The last hidden state is fed back as the next input: <code>Loop</code> trace and replay</td>
-<td>A</td>
-</tr>
-<tr>
-<td><a href="https://arxiv.org/abs/2502.05171">2502.05171</a></td>
-<td>Recurrent-depth latent reasoning (Geiping)</td>
-<td>2025</td>
-<td>A block iterated many times at test time: <code>Loop</code> with step limit and convergence check</td>
-<td>A</td>
-</tr>
-<tr>
-<td><a href="https://arxiv.org/abs/2502.21074">2502.21074</a></td>
-<td>CODI: CoT compressed into continuous space (Shen)</td>
-<td>2025</td>
-<td>Few continuous thoughts stand in for a text chain: <code>Messages</code> with step sequences</td>
-<td>B</td>
-</tr>
-<tr>
-<td><a href="https://arxiv.org/abs/2505.15778">2505.15778</a></td>
-<td>Soft Thinking (Zhang)</td>
-<td>2025</td>
-<td>A probability-weighted mix of token embeddings as one "soft token": <code>Vectors.Mix</code></td>
-<td>A</td>
-</tr>
-<tr>
-<td><a href="https://arxiv.org/abs/1711.00937">1711.00937</a></td>
-<td>VQ-VAE (van den Oord)</td>
-<td>2017</td>
-<td>Nearest-code vector quantisation: <code>Codebook</code></td>
-<td>A</td>
-</tr>
-<tr>
-<td><a href="https://arxiv.org/abs/2309.15505">2309.15505</a></td>
-<td>Finite Scalar Quantization (Mentzer)</td>
-<td>2023</td>
-<td>Per-dimension rounding to a few levels, no table: <code>Codebook.FSQ</code>, scales to 8192 dims</td>
-<td>A</td>
-</tr>
-<tr>
-<td><a href="https://arxiv.org/abs/1905.12322">1905.12322</a></td>
-<td>A study of bfloat16 (Kalamkar)</td>
-<td>2019</td>
-<td>Real dumps are bf16/f32: exact bit-level import and export: <code>Fixed</code></td>
-<td>A</td>
-</tr>
-<tr>
-<td><a href="https://arxiv.org/abs/1605.06676">1605.06676</a></td>
-<td>Learning to communicate, DIAL/RIAL (Foerster)</td>
-<td>2016</td>
-<td>Learned message channel between agents: <code>Messages</code> wire format</td>
-<td>B</td>
-</tr>
-<tr>
-<td><a href="https://arxiv.org/abs/1605.07736">1605.07736</a></td>
-<td>CommNet (Sukhbaatar)</td>
-<td>2016</td>
-<td>Agents pool continuous messages each step: <code>Vectors.Mean</code>, <code>Game</code></td>
-<td>B</td>
-</tr>
-<tr>
-<td><a href="https://arxiv.org/abs/1612.07182">1612.07182</a></td>
-<td>Multi-agent cooperation and emergent language (Lazaridou)</td>
-<td>2016</td>
-<td>Referential game, speaker and listener: <code>Game</code></td>
-<td>B</td>
-</tr>
-<tr>
-<td><a href="https://arxiv.org/abs/1706.08502">1706.08502</a></td>
-<td>Language does not emerge "naturally" (Kottur)</td>
-<td>2017</td>
-<td>Emergent codes are often not compositional: a compositionality score in <code>Game</code></td>
-<td>B</td>
-</tr>
-<tr>
-<td><a href="https://arxiv.org/abs/1710.06922">1710.06922</a></td>
-<td>Emergent translation in multi-agent communication (Lee)</td>
-<td>2017</td>
-<td>Translation grounded in a shared task: second test case for <code>Translate</code></td>
-<td>B</td>
-</tr>
-<tr>
-<td><a href="https://arxiv.org/abs/2511.20639">2511.20639</a></td>
-<td>LatentMAS: latent collaboration (Zou)</td>
-<td>2025</td>
-<td>Agents share hidden states instead of text: <code>Messages</code> headers carry model id, layer, dim</td>
-<td>B</td>
-</tr>
-<tr>
-<td><a href="https://arxiv.org/abs/1610.01644">1610.01644</a></td>
-<td>Linear classifier probes (Alain, Bengio)</td>
-<td>2016</td>
-<td>Integer linear probe on a vector: <code>Probe</code></td>
-<td>A</td>
-</tr>
-<tr>
-<td><a href="https://arxiv.org/abs/2303.08112">2303.08112</a></td>
-<td>Tuned Lens (Belrose)</td>
-<td>2023</td>
-<td>Hidden state to top-k vocabulary ids, optional affine translator: <code>Lens</code></td>
-<td>A</td>
-</tr>
-<tr>
-<td><a href="https://arxiv.org/abs/2309.08600">2309.08600</a></td>
-<td>Sparse autoencoder features (Cunningham)</td>
-<td>2023</td>
-<td>Encode a vector into sparse features (ReLU of an affine map, top-k): <code>Probe.SAE</code></td>
-<td>B</td>
-</tr>
-<tr>
-<td><a href="https://arxiv.org/abs/2404.15758">2404.15758</a></td>
-<td>Let's think dot by dot (Pfau)</td>
-<td>2024</td>
-<td>Hidden computation in filler tokens: <code>Monitor</code> must not trust visible text alone</td>
-<td>B</td>
-</tr>
-<tr>
-<td><a href="https://arxiv.org/abs/2604.04902">2604.04902</a></td>
-<td>Are latent reasoning models easily interpretable? (Dilgren)</td>
-<td>2026</td>
-<td>Latent steps often decode to the expected trace: <code>Lens</code> + <code>Monitor</code></td>
-<td>A</td>
-</tr>
-<tr>
-<td><a href="https://arxiv.org/abs/2606.12689">2606.12689</a></td>
-<td>Observable patterns are not explanations (Aswal)</td>
-<td>2026</td>
-<td>Decodability is not causation; use ablation with controls: <code>Monitor.Ablate</code></td>
-<td>A</td>
-</tr>
-<tr>
-<td><a href="https://arxiv.org/abs/2507.11473">2507.11473</a></td>
-<td>CoT monitorability (Korbak et al.)</td>
-<td>2025</td>
-<td>Monitoring is fragile once reasoning leaves text: why <code>Monitor</code> exists</td>
-<td>B</td>
-</tr>
-<tr>
-<td><a href="https://arxiv.org/abs/2507.06203">2507.06203</a></td>
-<td>Survey on latent reasoning (Zhu)</td>
-<td>2025</td>
-<td>Loop taxonomy</td>
-<td>C</td>
-</tr>
-</tbody>
-</table>
-<p>Overlap: arxiv-ada's BitNet, KIVI and interval-bound candidates are not duplicated here. ai-island could later let agents talk through <code>Messages</code>.</p>
+<p>The paper table (24 papers, each with the tool it implies and a priority) is in <a href="papers.html">PAPERS.md</a>.</p>
 <h2>3. Modules</h2>
 <p>All core packages are children of <code>Neuralese</code>. Core = no I/O; the CLI and the wasm host are thin edges.</p>
 <table>
@@ -218,16 +50,16 @@ code{background:#f5f5f5;padding:0 .2rem;border-radius:3px;font-size:.9em}a{color
 <td>1605.06676, 2511.20639, 2502.21074</td>
 </tr>
 <tr>
-<td><code>Lens</code></td>
-<td>Hidden state × vocabulary matrix → top-k ids; optional affine translator</td>
-<td>k ≤ vocab; result sorted, scores non-increasing</td>
+<td><code>Rows</code>, <code>Matrix_Files</code></td>
+<td>Top-k over scored rows (logit lens, SAE features, classes); wide add and <code>Pack</code> back to one vector; <code>.nlmx</code> matrix files</td>
+<td>Top-k sorted best first, ties to the lowest row (<code>Better</code>); <code>Pack</code> picks the smallest fitting exponent, one half-even rounding</td>
 <td>2303.08112, 2604.04902</td>
 </tr>
 <tr>
-<td><code>Probe</code></td>
-<td>Linear probe; sparse-autoencoder encode, top-k features</td>
-<td>Weight and bias ranges proved to keep sums in <code>Accum</code></td>
-<td>1610.01644, 2309.08600</td>
+<td><code>Probes</code></td>
+<td>Linear probe: class-mean or seeded hinge SVM trainer, classify, evaluate (confusion), seeded shuffle; SAE encode in the CLI over <code>Rows</code></td>
+<td><code>Classify</code>: no class scores better; empty class is <code>Empty_Class</code>; sums stay in 64 bits (<code>Pre</code> bounds)</td>
+<td>1610.01644, 1909.03368, 2310.06824, 2309.08600</td>
 </tr>
 <tr>
 <td><code>Translate</code></td>
@@ -287,7 +119,7 @@ code{background:#f5f5f5;padding:0 .2rem;border-radius:3px;font-size:.9em}a{color
 <li>Proofs only after Robert freezes features (D-008); no <code>Annotate</code>/<code>Assume</code> (D-011); AdaCore level names (D-022); Robert's GNATprove 15.0 run counts.</li>
 </ul>
 <h2>6. CLI and browser page</h2>
-<p><strong>CLI</strong> <code>neuralese</code> (native, static runtime, D-002; checks on, D-003): <code>import</code>, <code>export</code>, <code>stats</code>, <code>dot</code>, <code>dist</code>, <code>codebook import/train/stats</code>, <code>encode</code>, <code>decode</code>, <code>fsq</code>, <code>fidelity</code>, <code>lens</code>, <code>probe</code>, <code>translate</code>, <code>game</code>, <code>loop</code>, <code>monitor</code>, <code>--version</code>. One line per result, plain integers and hex, a JSON option, and exit code ≠ 0 on any error.</p>
+<p><strong>CLI</strong> <code>neuralese</code> (native, static runtime, D-002; checks on, D-003): <code>import</code>, <code>export</code>, <code>stats</code>, <code>dot</code>, <code>dist</code>, <code>codebook import/train/stats</code>, <code>encode</code>, <code>decode</code>, <code>fsq</code>, <code>fidelity</code>, <code>vocab check</code>, <code>lens</code>, <code>translator import/apply/stats/export</code>, <code>probe import/train/apply/eval/stats/export</code>, <code>sae import/encode/stats/export</code>, <code>translate</code>, <code>game</code>, <code>loop</code>, <code>monitor</code>, <code>--version</code>. One line per result, plain integers and hex, a JSON option, and exit code ≠ 0 on any error. A crash or failed check prints a compact Ada stack trace (<code>NEURALESE_TRACE=1</code> adds one to data errors). Item 5 commands ask "Are you sure?" before writing over a file (<code>--force</code> skips it).</p>
 <p><strong>Page</strong> (<code>docs/index.html</code> on GitHub Pages, plus a commit-pinned githack link). It runs the same Ada core as wasm, built with <code>-gnatp</code> and checked by a native <code>-gnata</code> smoke (D-027), through an integer-only host interface (D-004). JS does only the UI and file picking (D-014). On a phone: VQ/FSQ round-trip error, lens top-k, a game run. The page has a stamp and <code>version.txt</code> (D-005), en-GB/de/es/fr, a sound toggle, reduced motion and a Debug button (D-025), and an F9 light JSON report (D-009). It must work at 320 px and when wasm is served as <code>application/octet-stream</code>. The AdaWebPack toolchain is installed once per computer, only after Robert agrees (D-016).</p>
 <h2>7. Testing</h2>
 <ul>
@@ -296,6 +128,7 @@ code{background:#f5f5f5;padding:0 .2rem;border-radius:3px;font-size:.9em}a{color
 <li>Exhaustive bf16 and f16 checks: every bit pattern imports and exports exactly; NaN and Inf patterns give errors.</li>
 <li>Huge activations (bf16 maximum, f16 65,504, f32 3e38, f64 1e50/1e60), exponent extremes ±160, alignment gaps 30/31/32, and <code>Add</code>/<code>Scale</code> edges (smoke). <code>tests/ref.py</code> checks import, dot, distance and export bit for bit against Python's exact fractions (standard library only).</li>
 <li>Item 3: VQ ties and cross-exponent cases, FSQ level round trips for every L in 2..256, k-means convergence and means; <code>ref.py</code> re-implements k-means, VQ, FSQ and fidelity exactly, and checks that broken rules (ties high, ties up, floor means) would fail.</li>
+<li>Item 5: top-k ties and order, <code>Pack</code> rounding and the dim-65,536 worst case, <code>.nlmx</code> round trip and corruption, probes (smoke); <code>tests/ref_item5.py</code> recomputes lens, gain, translator, SAE encode, both probe trainers, split, controls and every mismatch error exactly, and checks that broken rules (ties high, floor rounding, unseeded shuffles) would fail. Ada mutation runs (ties, <code>Pack</code> rounding, unseeded <code>Shuffle</code>) failed both suites (v0.4).</li>
 <li>Golden hashes: seed plus command log gives a known hash; native and wasm must match.</li>
 <li>Worst-case overflow run at dim 65,536 with every mantissa at ±2³⁰.</li>
 <li>Bug fixes start with a failing test (INSTRUCTIONS).</li>
@@ -307,11 +140,11 @@ code{background:#f5f5f5;padding:0 .2rem;border-radius:3px;font-size:.9em}a{color
 <li><strong>Scaffold:</strong> public repo, MIT, Makefile, <code>.gpr</code>, smoke, CI, <code>VERSION</code> 0.1, this file.</li>
 <li><strong><code>Fixed</code> + <code>Vectors</code> + <code>Messages</code> + CLI <code>import/export/stats/dot/dist</code>.</strong></li>
 <li><strong><code>Codebook</code></strong> (VQ, FSQ, k-means, fidelity) + CLI. Done in v0.3.</li>
-<li><strong>Browser page v1</strong> (wasm, Pages, githack) over items 2–3.</li>
-<li><strong><code>Lens</code> + <code>Probe</code></strong> (linear, SAE).</li>
+<li><strong>Browser page v1</strong> (wasm, Pages, githack) over items 2–3. Deferred (Robert, 2026-12-09); folded into item 8.</li>
+<li><strong><code>Lens</code> + <code>Probe</code></strong> (linear, SAE). Done in v0.4 (section 10).</li>
 <li><strong><code>Translate</code> + <code>Game</code> + <code>Rng</code>.</strong></li>
 <li><strong><code>Loop</code> + <code>Monitor</code></strong> (trace, convergence, ablation with controls).</li>
-<li>Page v2 over items 5–7; optional ai-island bridge.</li>
+<li>Page over items 2–7 (includes deferred item 4); optional ai-island bridge.</li>
 <li>SPARK, after Robert freezes features (D-008).</li>
 </ol>
 <p>Later (noted 2026-11-27, no build yet): per-block exponents inside a vector.</p>
@@ -324,4 +157,14 @@ code{background:#f5f5f5;padding:0 .2rem;border-radius:3px;font-size:.9em}a{color
 <li>FSQ out of range: snap to the end level and count it; <code>--strict</code> makes it an error (close to the paper).</li>
 <li>The seeded k-means trainer is part of item 3.</li>
 </ol>
-<p>Items 1–3 got Robert's Go on 2026-11-27.</p><p class="stamp" id="stamp">v0.3 b20261209-1337 83fb8bd</p></body></html>
+<p>Items 1–3 got Robert's Go on 2026-11-27.</p>
+<h2>10. Item 5: lens and probes (v0.4, Go 2026-12-09)</h2>
+<p>Robert asked for best judgment ("I trust you will build something with benefit to future machine-born"). Choices made:</p>
+<ul>
+<li><strong>Logit lens.</strong> <code>lens</code> scores every row of an unembedding matrix (<code>.npy</code>/<code>.bin</code>, bf16/f16/f32/f64, up to 262,144 rows) against selected steps of a message. It streams the file in 16 MiB blocks; each row is imported with its own exponent and scored for all steps in one pass, so the file is read once. Optional <code>--gain</code> (final RMSNorm weight; <code>--gain-plus-one</code> for Gemma's <code>1 + g</code>) is applied with <code>Mul_Pack</code>. Dividing by the RMS does not change the ranking, so it only scales the printed values (Long_Float at the CLI edge). LayerNorm with a bias comes later. <code>--target</code> ids give the exact rank of the expected token; <code>--vocab</code> adds token text.</li>
+<li><strong>Tuned Lens translator: load only.</strong> <code>h' = A·h + h + b</code> (the Tuned Lens residual form) from a trained <code>A</code> and <code>b</code>; training needs a model and stays outside. Square, D ≤ 8,192 in the default build.</li>
+<li><strong>Probes.</strong> Two seeded integer trainers: class mean (difference of means; bias <code>−½‖μ‖²</code>) and a one-vs-rest hinge SVM (bias as an extra feature, weight decay as a fixed factor <code>1 − 2^−shift</code>, Fisher–Yates order per epoch). Logistic regression later (needs <code>exp</code>). Reports always show the test split, the majority baseline and shuffled-label controls (Hewitt and Liang): selectivity = accuracy − control mean. A probe shows what is decodable, not what the model uses; ablation is item 7.</li>
+<li><strong>SAE encode.</strong> <code>ReLU (W_enc (x − b_dec) + b_enc)</code>, active count and top-k features; <code>--transpose</code> reads SAELens-style <code>W_enc</code> (d × F). Training stays outside.</li>
+<li><strong>Files.</strong> <code>.nlmx</code> holds one matrix (translator, probe or SAE) with its biases, class names and CRC-32; lists are small text files with version headers (<a href="FORMAT.md">FORMAT.md</a>).</li>
+<li><strong>Speed</strong> (8-core Xeon box, <code>-O1 -gnata</code>, 128,256 × 4,096 bf16): 22 s for one step, 54 s for 8, 5 min 4 s for 64 (about 18 s to import the matrix plus 4.6 s per step). Robert's laptop will differ.</li>
+</ul><p class="stamp" id="stamp">v0.4 b20261209-1458 c4b4cd0</p></body></html>
