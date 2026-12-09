@@ -8,11 +8,11 @@ project Tests is
    package Compiler is
       for Driver ("Ada") use External ("ADA_DRIVER", "gcc");
       for Default_Switches ("Ada") use
-        ("-gnat2022", "-gnata", "-gnatwa", "-gnatwe", "-O1");
+        ("-gnat2022", "-gnata", "-gnatwa", "-gnatwe", "-O1", "-g");
    end Compiler;
 
    package Binder is
-      for Default_Switches ("Ada") use ("-static");
+      for Default_Switches ("Ada") use ("-static", "-Es");
    end Binder;
 
    package Linker is

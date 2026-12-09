@@ -10,6 +10,16 @@ is
    --  CRC-32 (IEEE 802.3, the zlib crc32), bitwise.
    function CRC32 (Data : Stream_Element_Array) return Unsigned_32;
 
+   --  The same CRC in pieces, for files read in blocks:
+   --  CRC32 (A & B) = CRC32_Final (CRC32_Update (CRC32_Update
+   --                    (CRC32_Start, A), B)).
+   CRC32_Start : constant Unsigned_32 := 16#FFFF_FFFF#;
+
+   function CRC32_Update (C : Unsigned_32; Data : Stream_Element_Array)
+     return Unsigned_32;
+
+   function CRC32_Final (C : Unsigned_32) return Unsigned_32 is (not C);
+
    procedure Put_U16
      (Buf : in out Stream_Element_Array; At_Pos : Stream_Element_Offset;
       V : Unsigned_16)

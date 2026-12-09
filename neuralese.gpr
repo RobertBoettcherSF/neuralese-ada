@@ -16,10 +16,10 @@ project Neuralese is
       case Mode is
          when "dev" =>
             for Default_Switches ("Ada") use
-              ("-gnat2022", "-gnata", "-gnatwa", "-O1");
+              ("-gnat2022", "-gnata", "-gnatwa", "-O1", "-g");
          when "test" =>
             for Default_Switches ("Ada") use
-              ("-gnat2022", "-gnata", "-gnatwa", "-gnatwe", "-O1");
+              ("-gnat2022", "-gnata", "-gnatwa", "-gnatwe", "-O1", "-g");
       end case;
    end Compiler;
 
@@ -28,7 +28,7 @@ project Neuralese is
    end Builder;
 
    package Binder is
-      for Default_Switches ("Ada") use ("-static");
+      for Default_Switches ("Ada") use ("-static", "-Es");
    end Binder;
 
    package Linker is

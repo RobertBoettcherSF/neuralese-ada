@@ -7,13 +7,14 @@ package Neuralese
   with Pure
 is
 
-   Version : constant String := "0.3";
+   Version : constant String := "0.4";
 
    --  Size bounds (run-time sizes must stay within these).
    Max_Dim   : constant := 65_536;
    Max_Codes : constant := 65_536;
    Max_Steps : constant := 4_096;
    Max_Vocab : constant := 262_144;
+   Max_Classes : constant := 256;      --  probe classes (item 5)
 
    --  Number format.
    Frac_Bits      : constant := 16;
@@ -67,7 +68,8 @@ is
       Saturated,          --  FSQ --strict: value outside the range
       Bad_Symbol,         --  symbols: index not below its level or K
       Bad_Kind,           --  symbols: unknown kind
-      Bad_Range);         --  FSQ: range not positive, or levels invalid
+      Bad_Range,          --  FSQ: range not positive, or levels invalid
+      Empty_Class);       --  probe training: a class has no training rows
 
    type Status is record
       Code  : Status_Code := Ok;

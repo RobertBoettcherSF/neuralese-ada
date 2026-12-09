@@ -34,6 +34,8 @@ with Ada.Unchecked_Conversion;
 with Interfaces;                use Interfaces;
 with Cli_Buffers;               use Cli_Buffers;
 with Cli_Capacity;
+with Cli_Common;
+with Cli_Item5;
 with Last_Chance;
 with Neuralese;                 use Neuralese;
 with Neuralese.Book_Files;
@@ -1397,6 +1399,7 @@ procedure Neuralese_Cli is
                 & " [--json]");
       Put_Line ("  neuralese fidelity ORIG.nlse BACK.nlse [--symbols S.nlsy]"
                 & " [--json]");
+      Cli_Item5.Usage;
       Put_Line ("  neuralese --version | --help");
    end Usage;
 
@@ -1409,6 +1412,11 @@ begin
       return;
    elsif Argument_Count = 1 and then Argument (1) = "--test-last-chance" then
       raise Program_Error;
+   end if;
+
+   if Argument_Count >= 1 and then Cli_Item5.Handles (Argument (1)) then
+      Cli_Item5.Run (Argument (1));
+      return;
    end if;
 
    Parse_Args;
@@ -1440,9 +1448,12 @@ begin
       end if;
    end;
 exception
-   when E : Usage_Error =>
+   when E : Usage_Error | Cli_Common.Usage_Error =>
       Put_Line (Standard_Error, "neuralese: error: "
                 & Ada.Exceptions.Exception_Message (E));
+      if Last_Chance.Trace_Wanted then
+         Last_Chance.Trace (E);
+      end if;
       if Argument_Count = 0 then
          Usage;
       end if;

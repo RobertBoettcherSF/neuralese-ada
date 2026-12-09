@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Render docs/DESIGN.md to docs/index.html and docs/THESIS.md to
-docs/thesis.html, both with the same D-005 stamp.
+"""Render docs/DESIGN.md to docs/index.html, docs/THESIS.md to
+docs/thesis.html and docs/PAPERS.md to docs/papers.html, all with the
+same D-005 stamp.
 
 Stamp: v<VERSION> bYYYYMMDD-HHMM <short-sha> (Europe/Berlin), '+' if the
 tree is dirty. The same string goes to docs/version.txt.
@@ -22,14 +23,16 @@ version = (root / "VERSION").read_text().strip()
 sha = subprocess.run(["git", "rev-parse", "--short=7", "HEAD"], cwd=root,
                      check=True, capture_output=True, text=True).stdout.strip()
 dirty = subprocess.run(["git", "status", "--porcelain", "--", ".",
-                        ":!docs/index.html", ":!docs/thesis.html", ":!docs/version.txt"], cwd=root,
+                        ":!docs/index.html", ":!docs/thesis.html", ":!docs/papers.html",
+                        ":!docs/version.txt"], cwd=root,
                        check=True, capture_output=True, text=True).stdout.strip()
 now = datetime.datetime.now(ZoneInfo("Europe/Berlin"))
 stamp = f"v{version} b{now:%Y%m%d-%H%M} {sha}{'+' if dirty else ''}"
 
 # Pages serves .md files as plain text, so link the rendered copies.
 LINKS = {'href="THESIS.md"': 'href="thesis.html"',
-         'href="DESIGN.md"': 'href="index.html"'}
+         'href="DESIGN.md"': 'href="index.html"',
+         'href="PAPERS.md"': 'href="papers.html"'}
 css = """body{font-family:-apple-system,system-ui,sans-serif;max-width:46rem;margin:0 auto;padding:1rem;line-height:1.5;font-size:16px;color:#222}
 h1{font-size:1.5rem}h2{font-size:1.2rem;margin-top:1.6rem;border-bottom:1px solid #ddd}
 table{border-collapse:collapse;font-size:.82rem;display:block;overflow-x:auto}
@@ -52,5 +55,6 @@ def render(src, dst, title):
 
 render("DESIGN.md", "index.html", "neuralese-ada design")
 render("THESIS.md", "thesis.html", "neuralese-ada thesis")
+render("PAPERS.md", "papers.html", "neuralese-ada papers")
 (docs / "version.txt").write_text(stamp + "\n")
 print(stamp)

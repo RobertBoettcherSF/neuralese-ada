@@ -94,3 +94,59 @@ The CRC-32 trailer is the **codebook id**. Symbol files store it, so `decode` re
 # Codebook inputs
 
 `neuralese codebook import` and `codebook train` read `.npy`, raw `.bin` (with `--dtype` and `--dim`) or `.nlse` files; `train` takes several files of the same `dim` (up to 65,536 rows in total). All rows go onto one shared exponent, the largest row exponent: float rows are imported once straight at that exponent, `.nlse` rows are shifted to it; both round half to even once, and the report counts values that lost low bits.
+
+# NLMX matrix format, version 1 (item 5)
+
+Defined by `src/neuralese-matrix_files.ads`. One matrix of `rows × cols` with optional bias vectors and class names: a Tuned Lens translator (`rows = cols`), a linear probe (one row per class, at most 256) or an SAE encoder (one row per feature). The small sections come before the rows, so a reader can stream the rows.
+
+| Offset | Size | Field | Rule |
+| --- | --- | --- | --- |
+| 0 | 4 | magic | ASCII `NLMX` |
+| 4 | 2 | format version | u16, `1` |
+| 6 | 2 | kind | u16: `1` translator, `2` probe, `3` SAE |
+| 8 | 16 | tag | free text, NUL padded (`--tag`, for example `L20`) |
+| 24 | 4 | rows | u32, 1 .. 262,144 |
+| 28 | 4 | cols | u32, 1 .. 65,536 |
+| 32 | 2 | flags | u16: bit 0 bias, bit 1 pre-bias; other bits `0` |
+| 34 | 2 | trainer | u16: `0` imported, `1` class mean, `2` hinge SVM |
+| 36 | 8 | seed | u64, the trainer's seed (`0` when imported) |
+| 44 | 4 | names bytes | u32, size of the names section |
+| 48 | 4 | reserved | u32, `0` |
+| 52 | 2 + 4 × cols | pre-bias | if flag bit 1 (SAE only): exponent i16, `cols` mantissas i32 |
+| … | 2 + 4 × rows | bias | if flag bit 0: exponent i16, `rows` mantissas i32 |
+| … | names bytes | names | probe only: one line per class, each ending in LF, as written in the labels or names list |
+| … | rows × (2 + 4 × cols) | rows | each row: its own exponent i16, then `cols` mantissas i32 |
+| end − 4 | 4 | CRC-32 | of every byte before it; also the matrix **id** shown by `stats` |
+
+Shape rules: a translator is square, imported, without pre-bias or names; a probe has no pre-bias; an SAE has no names and is imported. Reading errors are the NLSE codes (`BAD_MAGIC`, `BAD_VERSION`, `BAD_FLAGS` at byte 32/34/48, `BAD_SIZE`, `BAD_LENGTH`, `BAD_CHECKSUM`, `BAD_EXPONENT`, `BAD_MANTISSA`) plus `BAD_KIND` (kind not 1..3). `BAD_SIZE` at byte 6 means a shape rule failed.
+
+**Meaning.** Translator: `h' = A·h + h + b`. Probe: class `c` scores `W_c·x + b_c`; the best score wins, ties to the lowest class. SAE: feature `f` is `W_f·(x − b_dec) + b_f`, kept when above 0.
+
+# Text lists (item 5)
+
+Vocabularies, target ids, labels and class names are UTF-8 text files with a version line:
+
+```
+# nlvocab v1 rows=N      (one token per line, row order of the unembedding)
+# nlids v1 rows=N        (one id per step, or - for none)
+# nllabels v1 rows=N     (one class name per sample row)
+# nlnames v1 rows=N      (one name per probe class)
+```
+
+Then exactly `N` lines, each ending in LF. A line may hold any bytes except CR and LF; write them as `\\`, `\n`, `\t`, `\r` or `\xHH`. The text is kept as written (escapes are checked, not decoded), so labels match by their written form. `neuralese vocab check V.txt` validates a vocabulary list and prints its id (CRC-32 of the file). Errors name the line: `raw CR`, `unknown escape`, `bad \x escape`, `ends in '\'`, too many or too few lines, wrong first line.
+
+# Mismatch errors (item 5)
+
+The CLI checks that files belong together before computing anything. Each error names both files' numbers and exits with status 1:
+
+| Message | When |
+| --- | --- |
+| `kind mismatch` | an `.nlmx` of another kind (for example a probe given to `sae encode`) |
+| `dim mismatch` | matrix columns, gain, translator or SAE size differ from the hidden-state dim |
+| `vocab mismatch` | `--vocab` rows differ from the unembedding rows |
+| `ids mismatch` | `--target` rows differ from the message steps |
+| `labels mismatch` | labels rows differ from the sample rows |
+| `bias mismatch`, `pre-bias mismatch` | a bias has the wrong length |
+| `names mismatch` | `--names` rows differ from the probe classes |
+| `not a class of this probe` | a label in `probe eval` that the probe does not know |
+| `BAD_CHECKSUM` | any file whose CRC-32 does not match |
