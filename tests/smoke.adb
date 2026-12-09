@@ -12,6 +12,7 @@ with Neuralese.Messages; use Neuralese.Messages;
 with Neuralese.Scaled;   use Neuralese.Scaled;
 with Neuralese.Vectors;  use Neuralese.Vectors;
 with Item3_Tests;
+with Item5_Tests;
 
 procedure Smoke is
 
@@ -386,7 +387,7 @@ procedure Smoke is
    end Test_Messages;
 
 begin
-   pragma Assert (Version = "0.3");
+   pragma Assert (Version = "0.4");
    Test_Rounding;
    Exhaustive (BF16, "bf16");
    Exhaustive (F16, "f16");
@@ -396,6 +397,7 @@ begin
    Test_Worst_Case;
    Test_Messages;
    Item3_Tests.Run (Checks, Failures);
+   Item5_Tests.Run (Checks, Failures);
    Put_Line ("checks:" & Natural'Image (Checks) & ", failures:"
              & Natural'Image (Failures));
    if Failures = 0 then

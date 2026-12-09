@@ -1,6 +1,6 @@
 # neuralese-ada — design
 
-Draft 0.4, 2026-11-27. Written by an AI assistant (Grok Bot) for Robert Boettcher; not Robert's own wording. Paper summaries are paraphrases, not quotations. Items 1–3 have Robert's Go (2026-11-27); each later item waits for its own Go (D-010). Why the repo exists: [THESIS.md](THESIS.md).
+Draft 0.5, 2026-12-09 (first draft 2026-11-27). Written by an AI assistant (Grok Bot) for Robert Boettcher; not Robert's own wording. Paper summaries are paraphrases, not quotations. Items 1–3 have Robert's Go (2026-11-27), item 5 on 2026-12-09; item 4 is deferred; each later item waits for its own Go (D-010). Why the repo exists: [THESIS.md](THESIS.md).
 
 ## 1. Purpose and audience
 
@@ -14,34 +14,7 @@ Repo: `RobertBoettcherSF/neuralese-ada`, public, MIT. Delivery: a terminal tool 
 
 ## 2. Paper survey
 
-Ids checked against the arXiv API, 2026-11-27. Priority: **A** first items, **B** later, **C** background.
-
-| arXiv | Title (short) | Year | Tool it implies for us | Pri |
-| --- | --- | --- | --- | --- |
-| [1704.06960](https://arxiv.org/abs/1704.06960) | Translating Neuralese (Andreas, Dragan, Klein) | 2017 | Translate a message by matching the beliefs it causes in a listener, not by co-occurrence: `Translate` | A |
-| [2412.06769](https://arxiv.org/abs/2412.06769) | Coconut: reasoning in a continuous latent space (Hao) | 2024 | The last hidden state is fed back as the next input: `Loop` trace and replay | A |
-| [2502.05171](https://arxiv.org/abs/2502.05171) | Recurrent-depth latent reasoning (Geiping) | 2025 | A block iterated many times at test time: `Loop` with step limit and convergence check | A |
-| [2502.21074](https://arxiv.org/abs/2502.21074) | CODI: CoT compressed into continuous space (Shen) | 2025 | Few continuous thoughts stand in for a text chain: `Messages` with step sequences | B |
-| [2505.15778](https://arxiv.org/abs/2505.15778) | Soft Thinking (Zhang) | 2025 | A probability-weighted mix of token embeddings as one "soft token": `Vectors.Mix` | A |
-| [1711.00937](https://arxiv.org/abs/1711.00937) | VQ-VAE (van den Oord) | 2017 | Nearest-code vector quantisation: `Codebook` | A |
-| [2309.15505](https://arxiv.org/abs/2309.15505) | Finite Scalar Quantization (Mentzer) | 2023 | Per-dimension rounding to a few levels, no table: `Codebook.FSQ`, scales to 8192 dims | A |
-| [1905.12322](https://arxiv.org/abs/1905.12322) | A study of bfloat16 (Kalamkar) | 2019 | Real dumps are bf16/f32: exact bit-level import and export: `Fixed` | A |
-| [1605.06676](https://arxiv.org/abs/1605.06676) | Learning to communicate, DIAL/RIAL (Foerster) | 2016 | Learned message channel between agents: `Messages` wire format | B |
-| [1605.07736](https://arxiv.org/abs/1605.07736) | CommNet (Sukhbaatar) | 2016 | Agents pool continuous messages each step: `Vectors.Mean`, `Game` | B |
-| [1612.07182](https://arxiv.org/abs/1612.07182) | Multi-agent cooperation and emergent language (Lazaridou) | 2016 | Referential game, speaker and listener: `Game` | B |
-| [1706.08502](https://arxiv.org/abs/1706.08502) | Language does not emerge "naturally" (Kottur) | 2017 | Emergent codes are often not compositional: a compositionality score in `Game` | B |
-| [1710.06922](https://arxiv.org/abs/1710.06922) | Emergent translation in multi-agent communication (Lee) | 2017 | Translation grounded in a shared task: second test case for `Translate` | B |
-| [2511.20639](https://arxiv.org/abs/2511.20639) | LatentMAS: latent collaboration (Zou) | 2025 | Agents share hidden states instead of text: `Messages` headers carry model id, layer, dim | B |
-| [1610.01644](https://arxiv.org/abs/1610.01644) | Linear classifier probes (Alain, Bengio) | 2016 | Integer linear probe on a vector: `Probe` | A |
-| [2303.08112](https://arxiv.org/abs/2303.08112) | Tuned Lens (Belrose) | 2023 | Hidden state to top-k vocabulary ids, optional affine translator: `Lens` | A |
-| [2309.08600](https://arxiv.org/abs/2309.08600) | Sparse autoencoder features (Cunningham) | 2023 | Encode a vector into sparse features (ReLU of an affine map, top-k): `Probe.SAE` | B |
-| [2404.15758](https://arxiv.org/abs/2404.15758) | Let's think dot by dot (Pfau) | 2024 | Hidden computation in filler tokens: `Monitor` must not trust visible text alone | B |
-| [2604.04902](https://arxiv.org/abs/2604.04902) | Are latent reasoning models easily interpretable? (Dilgren) | 2026 | Latent steps often decode to the expected trace: `Lens` + `Monitor` | A |
-| [2606.12689](https://arxiv.org/abs/2606.12689) | Observable patterns are not explanations (Aswal) | 2026 | Decodability is not causation; use ablation with controls: `Monitor.Ablate` | A |
-| [2507.11473](https://arxiv.org/abs/2507.11473) | CoT monitorability (Korbak et al.) | 2025 | Monitoring is fragile once reasoning leaves text: why `Monitor` exists | B |
-| [2507.06203](https://arxiv.org/abs/2507.06203) | Survey on latent reasoning (Zhu) | 2025 | Loop taxonomy | C |
-
-Overlap: arxiv-ada's BitNet, KIVI and interval-bound candidates are not duplicated here. ai-island could later let agents talk through `Messages`.
+The paper table (24 papers, each with the tool it implies and a priority) is in [PAPERS.md](PAPERS.md).
 
 ## 3. Modules
 
@@ -53,8 +26,8 @@ All core packages are children of `Neuralese`. Core = no I/O; the CLI and the wa
 | `Vectors` | `Dot`, `Sq_Distance`, `Cosine` (integer square root), `Add`, `Scale`, `Mean`, `Mix`, across different exponents | Equal lengths; results are wide (64-bit mantissa, own exponent); `Sq_Distance (V, V) = 0`; symmetric; non-negative; `Add` renormalises instead of clamping; `Mix` weights sum to one | 2505.15778, 1605.07736 |
 | `Codebook`, `FSQ`, `KMeans` | VQ nearest code (one shared codebook exponent), decode, usage; FSQ per-dimension levels on [−R, R]; seeded k-means; `.nlcb`/`.nlsy` files | `Nearest`: no code closer (`for all`, exact compare), ties to lowest index; FSQ: nearest level by exact boundary compare, ties to even, out-of-range snaps (counted) or `Saturated` with `--strict`; means round half-even | 1711.00937, 2309.15505 |
 | `Messages` | Header (magic, format version, model tag, layer, dim, steps) plus one exponent and the mantissas per step; CRC-32 ([FORMAT.md](FORMAT.md)) | `Decode (Encode (M)) = M`; bad length, exponent or CRC reported, never swallowed | 1605.06676, 2511.20639, 2502.21074 |
-| `Lens` | Hidden state × vocabulary matrix → top-k ids; optional affine translator | k ≤ vocab; result sorted, scores non-increasing | 2303.08112, 2604.04902 |
-| `Probe` | Linear probe; sparse-autoencoder encode, top-k features | Weight and bias ranges proved to keep sums in `Accum` | 1610.01644, 2309.08600 |
+| `Rows`, `Matrix_Files` | Top-k over scored rows (logit lens, SAE features, classes); wide add and `Pack` back to one vector; `.nlmx` matrix files | Top-k sorted best first, ties to the lowest row (`Better`); `Pack` picks the smallest fitting exponent, one half-even rounding | 2303.08112, 2604.04902 |
+| `Probes` | Linear probe: class-mean or seeded hinge SVM trainer, classify, evaluate (confusion), seeded shuffle; SAE encode in the CLI over `Rows` | `Classify`: no class scores better; empty class is `Empty_Class`; sums stay in 64 bits (`Pre` bounds) | 1610.01644, 1909.03368, 2310.06824, 2309.08600 |
 | `Translate` | Belief vectors over world states; nearest message by L1 / total variation (KL later, needs logs) | Beliefs sum to a fixed scale; result minimises distance | 1704.06960, 1710.06922 |
 | `Game` | Seeded referential game, toy speaker and listener over a latent channel; accuracy and compositionality | Same seed gives same hash | 1612.07182, 1706.08502 |
 | `Loop` | Iterates a step function on a state; records trace; stops at step limit or convergence | Steps ≤ limit; trace length = steps done | 2412.06769, 2502.05171 |
@@ -92,7 +65,7 @@ From D-001, D-014 and the PRACTICES web-safe checklist, ticked in this file once
 
 ## 6. CLI and browser page
 
-**CLI** `neuralese` (native, static runtime, D-002; checks on, D-003): `import`, `export`, `stats`, `dot`, `dist`, `codebook import/train/stats`, `encode`, `decode`, `fsq`, `fidelity`, `lens`, `probe`, `translate`, `game`, `loop`, `monitor`, `--version`. One line per result, plain integers and hex, a JSON option, and exit code ≠ 0 on any error.
+**CLI** `neuralese` (native, static runtime, D-002; checks on, D-003): `import`, `export`, `stats`, `dot`, `dist`, `codebook import/train/stats`, `encode`, `decode`, `fsq`, `fidelity`, `vocab check`, `lens`, `translator import/apply/stats/export`, `probe import/train/apply/eval/stats/export`, `sae import/encode/stats/export`, `translate`, `game`, `loop`, `monitor`, `--version`. One line per result, plain integers and hex, a JSON option, and exit code ≠ 0 on any error. A crash or failed check prints a compact Ada stack trace (`NEURALESE_TRACE=1` adds one to data errors). Item 5 commands ask "Are you sure?" before writing over a file (`--force` skips it).
 
 **Page** (`docs/index.html` on GitHub Pages, plus a commit-pinned githack link). It runs the same Ada core as wasm, built with `-gnatp` and checked by a native `-gnata` smoke (D-027), through an integer-only host interface (D-004). JS does only the UI and file picking (D-014). On a phone: VQ/FSQ round-trip error, lens top-k, a game run. The page has a stamp and `version.txt` (D-005), en-GB/de/es/fr, a sound toggle, reduced motion and a Debug button (D-025), and an F9 light JSON report (D-009). It must work at 320 px and when wasm is served as `application/octet-stream`. The AdaWebPack toolchain is installed once per computer, only after Robert agrees (D-016).
 
@@ -103,6 +76,7 @@ From D-001, D-014 and the PRACTICES web-safe checklist, ticked in this file once
 - Exhaustive bf16 and f16 checks: every bit pattern imports and exports exactly; NaN and Inf patterns give errors.
 - Huge activations (bf16 maximum, f16 65,504, f32 3e38, f64 1e50/1e60), exponent extremes ±160, alignment gaps 30/31/32, and `Add`/`Scale` edges (smoke). `tests/ref.py` checks import, dot, distance and export bit for bit against Python's exact fractions (standard library only).
 - Item 3: VQ ties and cross-exponent cases, FSQ level round trips for every L in 2..256, k-means convergence and means; `ref.py` re-implements k-means, VQ, FSQ and fidelity exactly, and checks that broken rules (ties high, ties up, floor means) would fail.
+- Item 5: top-k ties and order, `Pack` rounding and the dim-65,536 worst case, `.nlmx` round trip and corruption, probes (smoke); `tests/ref_item5.py` recomputes lens, gain, translator, SAE encode, both probe trainers, split, controls and every mismatch error exactly, and checks that broken rules (ties high, floor rounding, unseeded shuffles) would fail. Ada mutation runs (ties, `Pack` rounding, unseeded `Shuffle`) failed both suites (v0.4).
 - Golden hashes: seed plus command log gives a known hash; native and wasm must match.
 - Worst-case overflow run at dim 65,536 with every mantissa at ±2³⁰.
 - Bug fixes start with a failing test (INSTRUCTIONS).
@@ -115,11 +89,11 @@ One item at a time, each with its own numbered plan and Go:
 1. **Scaffold:** public repo, MIT, Makefile, `.gpr`, smoke, CI, `VERSION` 0.1, this file.
 2. **`Fixed` + `Vectors` + `Messages` + CLI `import/export/stats/dot/dist`.**
 3. **`Codebook`** (VQ, FSQ, k-means, fidelity) + CLI. Done in v0.3.
-4. **Browser page v1** (wasm, Pages, githack) over items 2–3.
-5. **`Lens` + `Probe`** (linear, SAE).
+4. **Browser page v1** (wasm, Pages, githack) over items 2–3. Deferred (Robert, 2026-12-09); folded into item 8.
+5. **`Lens` + `Probe`** (linear, SAE). Done in v0.4 (section 10).
 6. **`Translate` + `Game` + `Rng`.**
 7. **`Loop` + `Monitor`** (trace, convergence, ablation with controls).
-8. Page v2 over items 5–7; optional ai-island bridge.
+8. Page over items 2–7 (includes deferred item 4); optional ai-island bridge.
 9. SPARK, after Robert freezes features (D-008).
 
 Later (noted 2026-11-27, no build yet): per-block exponents inside a vector.
@@ -134,3 +108,14 @@ Later (noted 2026-11-27, no build yet): per-block exponents inside a vector.
 6. The seeded k-means trainer is part of item 3.
 
 Items 1–3 got Robert's Go on 2026-11-27.
+
+## 10. Item 5: lens and probes (v0.4, Go 2026-12-09)
+
+Robert asked for best judgment ("I trust you will build something with benefit to future machine-born"). Choices made:
+
+- **Logit lens.** `lens` scores every row of an unembedding matrix (`.npy`/`.bin`, bf16/f16/f32/f64, up to 262,144 rows) against selected steps of a message. It streams the file in 16 MiB blocks; each row is imported with its own exponent and scored for all steps in one pass, so the file is read once. Optional `--gain` (final RMSNorm weight; `--gain-plus-one` for Gemma's `1 + g`) is applied with `Mul_Pack`. Dividing by the RMS does not change the ranking, so it only scales the printed values (Long_Float at the CLI edge). LayerNorm with a bias comes later. `--target` ids give the exact rank of the expected token; `--vocab` adds token text.
+- **Tuned Lens translator: load only.** `h' = A·h + h + b` (the Tuned Lens residual form) from a trained `A` and `b`; training needs a model and stays outside. Square, D ≤ 8,192 in the default build.
+- **Probes.** Two seeded integer trainers: class mean (difference of means; bias `−½‖μ‖²`) and a one-vs-rest hinge SVM (bias as an extra feature, weight decay as a fixed factor `1 − 2^−shift`, Fisher–Yates order per epoch). Logistic regression later (needs `exp`). Reports always show the test split, the majority baseline and shuffled-label controls (Hewitt and Liang): selectivity = accuracy − control mean. A probe shows what is decodable, not what the model uses; ablation is item 7.
+- **SAE encode.** `ReLU (W_enc (x − b_dec) + b_enc)`, active count and top-k features; `--transpose` reads SAELens-style `W_enc` (d × F). Training stays outside.
+- **Files.** `.nlmx` holds one matrix (translator, probe or SAE) with its biases, class names and CRC-32; lists are small text files with version headers ([FORMAT.md](FORMAT.md)).
+- **Speed** (8-core Xeon box, `-O1 -gnata`, 128,256 × 4,096 bf16): 22 s for one step, 54 s for 8, 5 min 4 s for 64 (about 18 s to import the matrix plus 4.6 s per step). Robert's laptop will differ.

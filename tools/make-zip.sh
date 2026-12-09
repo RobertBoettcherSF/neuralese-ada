@@ -37,6 +37,7 @@ tar -C "$ROOT" \
   --exclude zips \
   --exclude results.txt \
   --exclude __pycache__ \
+  --exclude ./example \
   --exclude '*.zip' \
   -cf - . | tar -C "$STAGE/$NAME" -xf -
 

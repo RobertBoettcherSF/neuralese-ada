@@ -581,6 +581,9 @@ def main():
     print("ref.py errors: NaN, Inf, out of range, <u2 without --dtype, bad checksum")
 
     item3(rnd, path)
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import ref_item5
+    ref_item5.item5(sys.modules[__name__], rnd, path)
 
     print("ref.py: %d checks, %d failures" % (checks, failures))
     return 1 if failures else 0
