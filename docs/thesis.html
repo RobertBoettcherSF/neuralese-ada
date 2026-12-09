@@ -1,0 +1,37 @@
+<!doctype html><html lang="en-GB"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>neuralese-ada thesis</title><style>body{font-family:-apple-system,system-ui,sans-serif;max-width:46rem;margin:0 auto;padding:1rem;line-height:1.5;font-size:16px;color:#222}
+h1{font-size:1.5rem}h2{font-size:1.2rem;margin-top:1.6rem;border-bottom:1px solid #ddd}
+table{border-collapse:collapse;font-size:.82rem;display:block;overflow-x:auto}
+th,td{border:1px solid #ccc;padding:.3rem .4rem;vertical-align:top}th{background:#f3f3f3}
+code{background:#f5f5f5;padding:0 .2rem;border-radius:3px;font-size:.9em}a{color:#0645ad}
+.stamp{font:12px ui-monospace,monospace;color:#666;margin-top:2rem;border-top:1px solid #ddd;padding-top:.5rem}
+@media (prefers-color-scheme:dark){body{background:#111;color:#ddd}th{background:#222}code{background:#222}a{color:#8ab4f8}}</style></head><body><h1>neuralese-ada — why this repo exists</h1>
+<p>Version 1, 2026-12-09. Written by an AI assistant (Grok Bot) for Robert Boettcher, following his brief; not Robert's own wording. Paper summaries are paraphrases. Design details: <a href="index.html">DESIGN.md</a>; file formats: <a href="FORMAT.md">FORMAT.md</a>.</p>
+<h2>1. Thesis</h2>
+<p>Models that talk to each other or to themselves in dense vectors ("neuralese") instead of words are already here. Public debate often frames this as a loss of control. Banning or slowing such communication will not stop models from optimising their internal representations once they run in open feedback loops: whatever carries information best gets used.</p>
+<p>The practical, cybernetic answer is to stop hoping for readable messages and instead <strong>make every message checkable at the boundary</strong>. Each frame that crosses from one model, agent or step to the next should have a fixed structure, exact arithmetic and stated bounds, and a check that either passes it or names exactly what is wrong. neuralese-ada does this in Plain Ada with contracts (<code>Pre</code>/<code>Post</code>, ranged types, <code>pragma Assert</code>), written so SPARK can prove them later without a rewrite (D-008, D-014).</p>
+<h2>2. How the toolkit maps to that</h2>
+<p><strong>(a) Framing and serialisation — done (v0.1–v0.3).</strong></p>
+<ul>
+<li>Three formats with fixed headers and a CRC-32: <code>.nlse</code> messages, <code>.nlcb</code> codebooks and <code>.nlsy</code> symbol streams. Magic, version, flags, sizes, exact length and checksum are checked before any value is used.</li>
+<li>Each failure has its own code (<code>BAD_MAGIC</code>, <code>BAD_LENGTH</code>, <code>BAD_CHECKSUM</code>, <code>BAD_EXPONENT</code>, <code>BAD_MANTISSA</code>, <code>BAD_SYMBOL</code>, <code>BAD_RANGE</code>, …) and names the byte, step or element. Nothing is repaired, clamped or skipped.</li>
+<li>A symbol file carries the id of its codebook (the codebook's CRC-32). Decoding with a different codebook is refused, and the error names both ids.</li>
+<li>The core has no exceptions, no heap, no access types and no I/O. Callers own all storage.</li>
+</ul>
+<p><strong>(b) Verified arithmetic — done, proof pending.</strong></p>
+<ul>
+<li>Block floating point: Q16.16 mantissas within ±2³⁰ plus one power-of-two exponent per vector. Rare huge activations are accepted, and NaN or Inf are errors.</li>
+<li>Every shift rounds half to even, exactly. bf16, f16, f32 and f64 are decoded from their bits with integers only.</li>
+<li>Dot products and distances are overflow-free up to 65,536 dimensions. The bounds sit in contracts and compile-time checks.</li>
+<li>Tests:</li>
+<li>Exhaustive bf16 and f16 round trips.</li>
+<li>A worst case at dimension 65,536.</li>
+<li><code>tests/ref.py</code> re-implements every operation with Python's exact fractions and matches the CLI bit for bit.</li>
+<li>Deliberately broken rules (ties to the wrong side, truncating means) are shown to fail the suite.</li>
+<li>Contracts are checked at run time today. The GNATprove run waits until Robert freezes features (D-008), so there are no proofs yet.</li>
+</ul>
+<p><strong>(c) Audit at scale — planned (roadmap item 7, <code>Monitor</code>).</strong></p>
+<p>A streaming validator that checks every frame against the formats and contracts above, counts anomalies (structural errors, saturation, out-of-range exponents), and flags unusual codebook use (dead codes, sudden shifts in code frequency or perplexity). The point is that no human has to read every message: the boundary check runs on all of them, and people look only at what it flags. <code>fidelity</code> (v0.3) already reports per-step error and code usage, which the monitor will build on. Item 7 needs its own plan and Go (D-010).</p>
+<h2>3. Limits</h2>
+<p>SPARK can prove <strong>structure, exactness and bounds</strong>: a frame parses one way only, arithmetic rounds as specified, nothing overflows, and every error is reported. It cannot prove <strong>what a vector means</strong>, or that a model actually used a given step.</p>
+<p>Two papers make this concrete. Dilgren (<a href="https://arxiv.org/abs/2604.04902">2604.04902</a>) find that latent reasoning steps often decode to the expected trace. Aswal (<a href="https://arxiv.org/abs/2606.12689">2606.12689</a>) warn that such decodability is not causation: a step can be readable and still unused. Meaning therefore has to be tested empirically, by ablation with controls: remove or perturb a step and measure what changes. That is why the planned <code>Monitor</code> (item 7) includes <code>Ablate</code>. No ablation is built yet.</p>
+<p>The defensible claim, once the proof run is done, is: <strong>proven free of structural ambiguity, with meaning tested empirically.</strong></p><p class="stamp" id="stamp">v0.3 b20261209-1337 83fb8bd</p></body></html>
