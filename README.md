@@ -19,6 +19,7 @@ The code is Plain Ada with contracts (`Pre`/`Post`, ranged types, `pragma Assert
 - `Neuralese.KMeans` and `Neuralese.Rng`: a seeded k-means codebook trainer (SplitMix64, integer means rounded half to even). The same seed gives the same codebook on every machine.
 - `Neuralese.Book_Files`: `.nlcb` codebooks and `.nlsy` symbol files, with CRC-32 and a codebook id.
 
+- Why this repo exists: [docs/THESIS.md](docs/THESIS.md), also at <https://robertboettchersf.github.io/neuralese-ada/thesis.html>
 - Design document: [docs/DESIGN.md](docs/DESIGN.md), also on the web at <https://robertboettchersf.github.io/neuralese-ada/>
 - How to build a release zip and check it: [docs/LOCAL-ZIP.md](docs/LOCAL-ZIP.md)
 - Papers are cited by arXiv id and paraphrased; no paper text is copied.
@@ -152,7 +153,7 @@ tests/                   smoke.adb + item3_tests.adb (contracts on), ref.py
                          (exact Python check), smoke.sh
 tools/make-zip.sh        builds the local zip
 tools/build-docs.py      renders docs/DESIGN.md to docs/index.html with a stamp
-docs/                    DESIGN.md, FORMAT.md and the GitHub Pages copy
+docs/                    THESIS.md, DESIGN.md, FORMAT.md and the GitHub Pages copy
 neuralese.gpr            build modes: dev and test
 VERSION                  X.Y used by the zip and the stamp
 ```

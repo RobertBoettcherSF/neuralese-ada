@@ -1,6 +1,6 @@
 # neuralese-ada — design
 
-Draft 0.4, 2026-11-27. Written by an AI assistant (Grok Bot) for Robert Boettcher; not Robert's own wording. Paper summaries are paraphrases, not quotations. Items 1–3 have Robert's Go (2026-11-27); each later item waits for its own Go (D-010).
+Draft 0.4, 2026-11-27. Written by an AI assistant (Grok Bot) for Robert Boettcher; not Robert's own wording. Paper summaries are paraphrases, not quotations. Items 1–3 have Robert's Go (2026-11-27); each later item waits for its own Go (D-010). Why the repo exists: [THESIS.md](THESIS.md).
 
 ## 1. Purpose and audience
 
